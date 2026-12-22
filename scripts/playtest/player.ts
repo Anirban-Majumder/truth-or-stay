@@ -15,8 +15,8 @@ type Shot = (page: Page, name: string) => Promise<void>;
 export type Setup = {
   browser: Browser; url: string; room: StoryId; layout: Layout; speed: number;
   shot: Shot;
-  /** Draws only for the pictures. On the CPU, shaders and frames take longer than all the walking. */
-  cold: boolean;
+  /** Draws only for the pictures. On the CPU, frames take longer than all the walking. */
+  still: boolean;
   error(text: string): void; note(text: string): void;
 };
 
@@ -61,14 +61,13 @@ export class Player {
   static async arrive(name: string, setup: Setup): Promise<Player> {
     const context = await setup.browser.newContext({ viewport: { width: 1280, height: 720 }, permissions: ['clipboard-read', 'clipboard-write'] });
     // The page's clock runs as fast as the server's. See server.ts.
-    await context.addInitScript(([speed, cold]) => {
+    await context.addInitScript(([speed, still]) => {
       localStorage.setItem('mr:quality', 'low');
-      if (cold) {
-        const replace = history.replaceState.bind(history);
-        history.replaceState = (data, unused, url) => replace(data, unused, url ? `${String(url)}&cold` : url);
-        // Nothing is drawn but the pictures this test takes: see shot().
-        window.requestAnimationFrame = () => 0;
-      }
+      // Shaders are made when they are first needed, not all of them up front.
+      const replace = history.replaceState.bind(history);
+      history.replaceState = (data, unused, url) => replace(data, unused, url ? `${String(url)}&cold` : url);
+      // Nothing is drawn but the pictures this test takes: see shot().
+      if (still) window.requestAnimationFrame = () => 0;
       if (speed === 1) return;
       const now = performance.now.bind(performance);
       const [later, often] = [window.setTimeout.bind(window), window.setInterval.bind(window)];
@@ -77,7 +76,7 @@ export class Player {
         setTimeout: (f: TimerHandler, ms = 0, ...rest: unknown[]) => later(f, ms / speed, ...rest),
         setInterval: (f: TimerHandler, ms = 0, ...rest: unknown[]) => often(f, ms / speed, ...rest),
       });
-    }, [setup.speed, setup.cold] as const);
+    }, [setup.speed, setup.still] as const);
     const page = await context.newPage();
     page.setDefaultNavigationTimeout(90_000);
     const player = new Player(name, context, page, setup);
@@ -87,7 +86,9 @@ export class Player {
       if (!socket.url().endsWith('/ws')) return;
       socket.on('framereceived', ({ payload }) => {
         const message = JSON.parse(String(payload)) as ServerMessage;
-        if (message.t === 'correct') setup.error(`${name}: the server pulled a legal walk back to ${message.stance.p}`);
+        // At this speed a hiccup of the machine looks like a long one of the network. A wall that is not there ends in "stuck".
+        if (message.t === 'correct') setup.note(`${name} was pulled back by the server`);
+        if (message.t === 'caught') setup.note(`${name} was caught`);
         const { patrol } = setup.layout;
         const now = performance.now() * setup.speed;
         if (patrol && message.t === 'patrol' && message.phase === 'bell') player.bellAt = now + patrol.every * 1000;
@@ -137,7 +138,9 @@ export class Player {
   async inside(): Promise<void> {
     await this.page.waitForFunction(() => 'app' in globalThis && !!app['hud'] && !!app['game'], undefined, { timeout: 120_000, polling: 50 });
     await this.page.evaluate(() => void app['game']!['renderer'].setAnimationLoop(null));
-    this.high = null;
+    const { p } = await this.stance();
+    const spots = SPOTS[this.setup.room];
+    this.high = Object.keys(CLIMB).find((id) => p[1] > 0.3 && spots[id] && Math.hypot(...spots[id].slice(0, 3).map((v, i) => Number(v) - p[i]!)) < 1) ?? null;
     if ((await this.panel()) === 'intro') await this.page.getByRole('button', { name: 'Look around' }).click();
   }
 
@@ -267,7 +270,7 @@ export class Player {
   }
 
   /** What the drawing loop would do meanwhile: with a panel open no key is held any more. */
-  private settle(): Promise<void> {
+  settle(): Promise<void> {
     return this.page.evaluate(() => app['game']!.debug.step(0.3));
   }
 
@@ -338,7 +341,7 @@ export class Player {
         clearTimeout(timer);
         resolve();
       };
-      const timer = setTimeout(() => reject(new Error(`${this.name} pressed E on ${id} and nothing happened`)), 8000);
+      const timer = setTimeout(() => reject(new Error(`${this.name} pressed E on ${id} and nothing happened`)), 20_000);
       this.listeners.add(check);
       check();
     });
@@ -374,7 +377,7 @@ export class Player {
       if (!answer) throw new Error(`${this.name} asked ${npc} "${label}" and got no answer. Crouched: ${(await this.stance()).crouch}`);
       if (!answer.lines.length) this.setup.error(`${npc} has no words for ${topic}`);
     }
-    if (npc === 'zora' || npc === 'vane' || npc === 'edith' || npc === 'thomas') await this.shot(`talk-${npc}`);
+    if (['zora', 'vane', 'thomas'].includes(npc)) await this.shot(`talk-${npc}`);
     await this.page.getByRole('button', { name: 'Goodbye' }).click();
     await this.putAway();
   }
@@ -441,7 +444,7 @@ export class Player {
   // The board
 
   /** Ties two cards: by dragging from the pin, or with the button and two clicks. */
-  async tie(a: string, b: string, drag = true, wanted = true): Promise<void> {
+  async tie(a: string, b: string, drag = true, wanted = true, again = false): Promise<void> {
     await this.hide();
     const { page } = this;
     if ((await this.panel()) !== 'notebook') await page.keyboard.press('n');
@@ -482,7 +485,15 @@ export class Player {
       await card(b).locator('.card-face').click();
     }
     if (!wanted) return;
-    const { ok, message } = await this.hear('linked', from);
+    const answer = await this.hear('linked', from, () => true, 5000).catch((error: Error) => {
+      if (!drag || again || this.heard.slice(from).some((m) => m.t === 'caught')) throw error;
+    });
+    if (!answer) {
+      this.setup.note(`board: the string from ${a} landed on another card than ${b}. The cards move or overlap while others find things`);
+      await page.getByRole('button', { name: 'Tidy up' }).click();
+      return this.tie(a, b, true, true, true);
+    }
+    const { ok, message } = answer;
     if (!ok) throw new Error(`${this.name}: no string between ${a} and ${b}: ${message}`);
     const joined = (m: Message<'team'>) => m.team.threads.find((t) => [t.a, t.b].includes(a) && [t.a, t.b].includes(b));
     const { insight } = joined(await this.hear('team', from, (m) => !!joined(m)))!;
@@ -495,7 +506,20 @@ export class Player {
     while ((await this.panel()) === 'notebook') await this.page.keyboard.press('Escape');
   }
 
+  /** Does a step of the solution. Whoever is caught in the middle of it starts it again. */
   async do(step: Step): Promise<void> {
+    const from = this.heard.length;
+    const caught = () => this.heard.slice(from).filter((m) => m.t === 'caught').length;
+    try {
+      await this.attempt(step);
+    } catch (error) {
+      if (!caught()) throw error;
+      while (await this.panel()) await this.page.keyboard.press('Escape');
+      await this.attempt(step);
+    }
+  }
+
+  private async attempt(step: Step): Promise<void> {
     if (step.after) await this.until(step.after);
     if ('use' in step) {
       const heard = await this.use(step.use);

@@ -24,10 +24,11 @@ type Dial = { root: HTMLElement; value(): string; turn(by: number): void; set(va
 /** A wheel that steps through values, with its neighbours showing above and below. */
 function dial(values: string[], label: string, paint: (face: HTMLElement, value: string) => void, changed: () => void, start = 0): Dial {
   let at = start;
-  const faces = [-1, 0, 1].map((offset) => h('span', { className: offset ? 'beside' : 'face' }));
+  // The outer two only show while the wheel turns under a finger.
+  const faces = [-2, -1, 0, 1, 2].map((offset) => h('span', { className: offset ? `beside${Math.abs(offset) > 1 ? ' beyond' : ''}` : 'face' }));
   const drum = h('div', { className: 'drum', role: 'spinbutton', tabIndex: 0, 'aria-label': label }, ...faces);
   const show = () => {
-    faces.forEach((face, i) => paint(face, values[(at + i - 1 + values.length) % values.length]!));
+    faces.forEach((face, i) => paint(face, values[(at + i - 2 + values.length * 2) % values.length]!));
     drum.setAttribute('aria-valuetext', values[at]!);
     drum.setAttribute('aria-valuenow', String(at));
   };
@@ -38,8 +39,39 @@ function dial(values: string[], label: string, paint: (face: HTMLElement, value:
     changed();
   };
   show();
-  const step = (by: number, says: string) =>
-    h('button', { type: 'button', className: `step ${says}`, tabIndex: -1, 'aria-label': `${label}: ${says}`, onclick: () => turn(by) });
+  swipe(drum, () => faces[3]!.offsetTop + faces[3]!.offsetHeight / 2 - faces[2]!.offsetTop - faces[2]!.offsetHeight / 2, turn);
+  /** One step a click, and a run of them while the button is held. */
+  const step = (by: number, says: string) => {
+    let timer = 0;
+    let ran = false;
+    const stop = () => clearTimeout(timer);
+    const run = () => {
+      stop();
+      if (!button.isConnected) return;
+      ran = true;
+      turn(by);
+      timer = window.setTimeout(run, 75);
+    };
+    const button = h('button', {
+      type: 'button',
+      className: `step ${says}`,
+      tabIndex: -1,
+      'aria-label': `${label}: ${says}`,
+      onclick: () => {
+        if (!ran) turn(by);
+        ran = false;
+      },
+      onpointerdown: () => {
+        ran = false;
+        stop();
+        timer = window.setTimeout(run, 380);
+      },
+      onpointerup: stop,
+      onpointerleave: stop,
+      onpointercancel: stop,
+    });
+    return button;
+  };
   return {
     root: h(
       'div',
@@ -63,6 +95,71 @@ function dial(values: string[], label: string, paint: (face: HTMLElement, value:
       return true;
     },
   };
+}
+
+/** Turns a wheel with a finger or the mouse: it follows, runs on after a flick, and a tap above or below steps it. */
+function swipe(drum: HTMLElement, pitch: () => number, turn: (by: number) => void): void {
+  let off = 0;
+  let speed = 0;
+  let frame = 0;
+  const shift = (by: number, cell: number) => {
+    off += by;
+    const steps = Math.round(off / cell);
+    if (steps) turn(-steps);
+    off -= steps * cell;
+    drum.style.setProperty('--off', `${off}px`);
+  };
+  const rest = () => {
+    off = speed = 0;
+    drum.style.removeProperty('--off');
+    drum.classList.remove('turning');
+  };
+  drum.addEventListener('pointerdown', (down) => {
+    if (down.button) return;
+    cancelAnimationFrame(frame);
+    const cell = pitch();
+    let [y, stamp, moved] = [down.clientY, down.timeStamp, false];
+    speed = 0;
+    const done = new AbortController();
+    const { signal } = done;
+    const move = (e: PointerEvent) => {
+      if (e.pointerId !== down.pointerId || (!moved && Math.abs(e.clientY - y) < 5)) return;
+      if (!moved) {
+        moved = true;
+        y = e.clientY;
+        drum.classList.add('turning');
+      }
+      const by = e.clientY - y;
+      speed = speed * 0.5 + (by / Math.max(1, e.timeStamp - stamp)) * 0.5;
+      [y, stamp] = [e.clientY, e.timeStamp];
+      shift(by, cell);
+    };
+    const up = (e: PointerEvent) => {
+      if (e.pointerId !== down.pointerId) return;
+      done.abort();
+      if (!moved) {
+        rest();
+        const box = drum.getBoundingClientRect();
+        const at = (e.clientY - box.top) / box.height;
+        if (e.type === 'pointerup' && (at < 0.28 || at > 0.72)) turn(at < 0.5 ? -1 : 1);
+        return;
+      }
+      if (e.timeStamp - stamp > 60) speed = 0;
+      let last = performance.now();
+      const run = (now: number) => {
+        const time = Math.min(40, now - last);
+        last = now;
+        if (Math.abs(speed) < 0.12) return rest();
+        shift(speed * time, cell);
+        speed *= 0.9955 ** time;
+        frame = requestAnimationFrame(run);
+      };
+      frame = requestAnimationFrame(run);
+    };
+    window.addEventListener('pointermove', move, { signal });
+    window.addEventListener('pointerup', up, { signal });
+    window.addEventListener('pointercancel', up, { signal });
+  });
 }
 
 /** Lets the arrow keys and typing work on a row of dials without reaching for the mouse. */
@@ -99,7 +196,7 @@ export function word(lock: Of<'word'>, changed: () => void): Body {
   const letters = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'];
   const dials = Array.from({ length: lock.length }, (_, i) => dial(letters, `Letter ${i + 1}`, write, changed));
   return {
-    root: h('div', {}, wheels(dials, 'letters'), h('p', { className: 'aside' }, 'Type the word, or turn the wheels.')),
+    root: h('div', {}, wheels(dials, 'letters'), h('p', { className: 'aside mouse-only' }, 'Type the word, or turn the wheels.')),
     action: 'Try it',
     enter: true,
     read: () => dials.map((d) => d.value()).join(''),
@@ -136,6 +233,7 @@ export function clock(changed: () => void): Body {
   const hour = dial(range(1, 12), 'Hour', write, turned, 11);
   const minute = dial(range(0, 59, 2), 'Minute', write, turned);
   show();
+  dragHands(face, hour, minute);
   return {
     root: h('div', { className: 'timeset' }, face, h('div', {}, h('div', { className: 'wheels' }, hour.root, h('span', {}, ':'), minute.root), h('p', { className: 'aside' }, 'Hour and minute'))),
     action: 'Leave the hands there',
@@ -143,6 +241,50 @@ export function clock(changed: () => void): Body {
     read: () => `${hour.value()}:${minute.value()}`,
     key: wheelKeys([hour, minute]),
   };
+}
+
+/** The hands follow a finger. The minute hand takes the hour along when it passes twelve, as on a real clock. */
+function dragHands(face: SVGSVGElement, hour: Dial, minute: Dial): void {
+  const set = (dial: Dial, value: string) => void (dial.value() !== value && dial.set(value));
+  const apart = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);
+  const at = (e: PointerEvent): { angle: number; reach: number } => {
+    const box = face.getBoundingClientRect();
+    const [x, y] = [e.clientX - box.left - box.width / 2, e.clientY - box.top - box.height / 2];
+    return { angle: (Math.atan2(x, -y) * 180) / Math.PI + 360, reach: (Math.hypot(x, y) / box.width) * 100 };
+  };
+  face.addEventListener('pointerdown', (down) => {
+    if (down.button) return;
+    down.preventDefault();
+    const start = at(down);
+    const minutes = Number(minute.value());
+    const toHour = apart(start.angle, (Number(hour.value()) % 12) * 30 + minutes / 2);
+    const toMinute = apart(start.angle, minutes * 6);
+    // Where the hands lie together, the outer part of the face is the longer one's.
+    const long = Math.abs(toHour - toMinute) < 14 ? start.reach > 25 : toMinute < toHour;
+    const move = (e: PointerEvent) => {
+      if (e.pointerId !== down.pointerId) return;
+      const { angle, reach } = at(e);
+      if (reach < 5) return;
+      const was = Number(minute.value());
+      if (!long) return set(hour, String(((Math.round((angle - was / 2) / 30) + 11) % 12) + 1));
+      const now = Math.round(angle / 6) % 60;
+      if (was > 44 && now < 16) hour.turn(1);
+      else if (was < 16 && now > 44) hour.turn(-1);
+      set(minute, String(now).padStart(2, '0'));
+    };
+    face.classList.add('dragging');
+    move(down);
+    const done = new AbortController();
+    const { signal } = done;
+    const up = (e: PointerEvent) => {
+      if (e.pointerId !== down.pointerId) return;
+      done.abort();
+      face.classList.remove('dragging');
+    };
+    window.addEventListener('pointermove', move, { signal });
+    window.addEventListener('pointerup', up, { signal });
+    window.addEventListener('pointercancel', up, { signal });
+  });
 }
 
 export function switches(lock: Of<'switches'>, changed: () => void): Body {

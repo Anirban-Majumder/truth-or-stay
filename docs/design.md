@@ -282,6 +282,8 @@ The game has to look rich and still run on integrated graphics (Intel UHD/Iris, 
   only a glowing bulb. The player's torch is the one shadow caster in the ward. The number of lights never changes at run time,
   because that rebuilds shaders.
 - **Budget per frame, medium:** 150 draw calls, 250k triangles, one shadow map of 1024, no more than one cheap full screen pass.
+- **Phones and tablets** are fully supported in landscape, with thumb stick, look drag and buttons. They get the same default
+  setting as a laptop: nothing is turned down for touch devices.
 - **Three settings.** Low: no shadows, no bloom, 0.7 scale. Medium (default): shadows, half resolution bloom. High: all.
   Under all of them the resolution scale adapts between 0.6 and 1 (1.5 on high) to hold 50 fps or more.
 - **Download budget:** 15 MB for one room. A prop under 300 KB, textures 1K webp, shared between props.

@@ -101,6 +101,8 @@ export type Patrol = {
   /** How far he sees a standing player, and how close he notices a crouching one. */
   sight: number;
   near: number;
+  /** He only looks for people in here. Side rooms are safe, even through an open door. */
+  within?: Zone;
   /** Where a caught player wakes up. */
   caughtAt: { at: Vec3; yaw: number };
 };

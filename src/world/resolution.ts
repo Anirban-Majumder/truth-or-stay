@@ -8,7 +8,8 @@ const EASY = 17.4;
  */
 export class Resolution {
   scale: number;
-  private min: number;
+  /** May change with the size of the window. */
+  min: number;
   private max: number;
   private sum = 0;
   private frames = 0;

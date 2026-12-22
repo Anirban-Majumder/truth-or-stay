@@ -751,7 +751,7 @@ export const circus: Story = {
             { clue: 'vane-admits' },
             { fx: 'gasp', at: 'cabinet' },
             { say: '"All right! There was no net. I sold it. I had the lamps kept off the floor so that nobody would look down. She was never meant to fall! The policy was only in case. And you were only in case. Can none of you understand a man making arrangements?"' },
-            { announce: 'It carries right across the tent: "There was no net. I sold it."', who: 'Barnaby Vane' },
+            { flag: 'vane-said-it' },
           ],
         },
         {
@@ -959,7 +959,8 @@ export const circus: Story = {
   ],
 
   events: [
-    { at: 12, do: [[{ announce: "Stay put, please. The constable's been sent for. It's a long way, and he's only got the bicycle.", who: 'Goliath' }]] },
+    // Late enough that everybody has read the first page.
+    { at: 40, do: [[{ announce: "Stay put, please. The constable's been sent for. It's a long way, and he's only got the bicycle.", who: 'Goliath' }]] },
     {
       every: 70,
       if: { not: ['open:cabinet'] },
@@ -987,6 +988,8 @@ export const circus: Story = {
       ],
     },
     { after: { flag: 'open:ring', seconds: 25 }, do: [[{ announce: "That's the ring. Nobody's been in the ring for a year. Leave the lantern lit, will you? The little one.", who: 'Goliath' }]] },
+    // Late enough that it does not run ahead of his own words.
+    { after: { flag: 'vane-said-it', seconds: 14 }, do: [[{ announce: 'A voice carries right across the tent: "There was no net. I sold it."' }]] },
     { after: { flag: 'open:cabinet', seconds: 40 }, if: { not: ['open:exit'] }, do: [[{ announce: 'I can hear him from here. Is he hurt? I only want to know if I should be sorry.', who: 'Goliath' }]] },
     { left: 25 * 60, if: { not: ['open:exit'] }, do: [[{ fx: 'whistle' }, { announce: "There's a lamp on the top road. That'll be the constable. He walks the hills.", who: 'Goliath' }]] },
     { left: 10 * 60, if: { not: ['open:exit'] }, do: [[{ announce: "He's at the bridge. Ten minutes. If you've got something to say, get it straight.", who: 'Goliath' }]] },

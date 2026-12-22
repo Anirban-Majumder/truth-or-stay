@@ -42,6 +42,19 @@ export class Net {
     return opens;
   }
 
+  /** The page is back in front. `stale`: it was away so long that the line cannot be trusted, though it may still look open. */
+  wake(stale: boolean): void {
+    if (!this.listeners.rejoin()) return;
+    const { socket } = this;
+    if (stale && socket) {
+      this.socket = null;
+      socket.close();
+      this.listeners.status(false);
+    }
+    this.attempts = 0;
+    this.again();
+  }
+
   /** A lost network often leaves the socket open for minutes, with nothing coming through. */
   private listen(): void {
     const now = performance.now();

@@ -52,11 +52,14 @@ export class LampPool {
   private sources: Source[];
   private wanted: Source[] = [];
   private wait = 0;
+  private strength: number;
 
-  constructor(size: number, sources: Source[]) {
+  /** `soft` spreads the light further and takes the glare from what is right next to a lamp. */
+  constructor(size: number, sources: Source[], soft = false) {
     this.sources = sources;
+    this.strength = soft ? 0.5 : 1;
     for (let i = 0; i < size; i++) {
-      const light = new THREE.PointLight(0xffffff, 0, 8, 1.5);
+      const light = new THREE.PointLight(0xffffff, 0, 8, soft ? 0.9 : 1.5);
       this.lights.push(light);
       this.slots.push({ light, source: null, gain: 0, leaving: false });
     }
@@ -106,7 +109,7 @@ export class LampPool {
       light.position.copy(source.at);
       // Eyes adjust to a lamp right in front of them.
       const glare = 0.45 + 0.55 * Math.min(1, source.at.distanceTo(eye) / 3);
-      light.intensity = source.intensity * slot.gain * glare * dim * (source.flicker ? unsteady(elapsed, source.phase) : 1);
+      light.intensity = source.intensity * this.strength * slot.gain * glare * dim * (source.flicker ? unsteady(elapsed, source.phase) : 1);
     }
   }
 }

@@ -101,3 +101,6 @@ kbd {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important; }
 }
+
+/* Performance numbers, switched on in the menu. */
+.meter { position: fixed; left: max(12px, env(safe-area-inset-left)); top: 27%; z-index: 9; margin: 0; padding: 4px 7px; border-radius: 4px; background: rgb(0 0 0 / 0.55); color: #c8f7e4; font: 10px/1.4 ui-monospace, Menlo, Consolas, monospace; pointer-events: none; }

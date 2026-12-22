@@ -12,9 +12,11 @@
     "build": "tsc && vite build",
     "test": "bun test",
     "playtest": "node scripts/playtest.ts",
+    "touchtest": "node scripts/touchtest.ts",
     "models": "blender --background --factory-startup --python-exit-code 1 --python models/build.py --",
     "bake": "bun scripts/bake.ts",
     "shot": "node scripts/shot.ts",
+    "golive": "scripts/golive.sh",
     "check": "bun test && bun run build && bun run shot"
   },
   "dependencies": {

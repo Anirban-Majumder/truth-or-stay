@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { startServer } from '../server/app.ts';
+import { gzipped } from '../server/pack.ts';
 import type { Story } from '../server/story/types.ts';
 import type { ClientMessage, ServerMessage } from '../src/shared/protocol.ts';
 
@@ -197,6 +198,20 @@ test('a missing file is not answered with the page', async () => {
   for (const [path, status] of [['/assets/gone-123.js', 404], ['/models/gone.glb', 404], ['/%00', 400], ['/..%2fpackage.json', 404]] as const) {
     expect((await fetch(`http://127.0.0.1:${port}${path}`)).status, path).toBe(status);
   }
+});
+
+test('scripts and models go out gzipped, pictures as they are, and a new build is noticed', async () => {
+  const dir = temporary();
+  const script = join(dir, 'game.js');
+  const text = 'export const room = 1;\n'.repeat(500);
+  writeFileSync(script, text);
+  const small = (await gzipped(script, 'a'))!;
+  expect(small.length).toBeLessThan(text.length / 10);
+  expect(new TextDecoder().decode(Bun.gunzipSync(small))).toBe(text);
+  writeFileSync(script, 'changed');
+  expect(new TextDecoder().decode(Bun.gunzipSync((await gzipped(script, 'b'))!))).toBe('changed');
+  expect(await gzipped(join(dir, 'wall.webp'), 'a')).toBeNull();
+  expect(await gzipped(join(dir, 'gone.js'), 'a')).toBeNull();
 });
 
 test('games survive a restart of the server', async () => {

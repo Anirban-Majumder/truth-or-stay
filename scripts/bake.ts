@@ -33,9 +33,9 @@ function describe(layout: Layout) {
     spawn: layout.spawn.at,
     boxes: layout.boxes.filter(isStaticBox).map(plain),
     props: layout.props.filter((p) => isStatic(p, layout)).map(place),
-    // Doors and things that open. They throw shadows as they stand at the start, but are not in the mesh.
-    movingBoxes: layout.boxes.filter((b) => b.mat && b.mat !== 'fire' && b.hideIf && !b.showIf).map(plain),
-    movingProps: layout.props.filter((p) => !isStatic(p, layout) && !p.showIf).map(place),
+    // Things with moving parts throw shadows, but are not in the mesh. Doors and whatever else goes away do neither:
+    // nobody sees the room behind a door while it is shut.
+    movingProps: layout.props.filter((p) => !isStatic(p, layout) && !p.showIf && !p.hideIf).map(place),
     /** What stops a player for good, to work out which walls can be seen at all. */
     solids: layout.boxes.filter((b) => b.solid !== false && !b.hideIf && !b.showIf).map(({ at, size }) => ({ at, size })),
     lamps: layout.lamps.map(({ at, color, intensity, distance, flicker, showIf, hideIf }, index) => ({

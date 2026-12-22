@@ -25,6 +25,10 @@
 body[data-story='ward'] .drum { border-color: #6b7976; background: linear-gradient(#28302e, #aebbb4 32%, #e6ece2 50%, #aebbb4 68%, #28302e); }
 .drum span { display: grid; place-content: center; font: 400 2.5rem/1 var(--typed); }
 .drum .beside { font-size: 1.6rem; opacity: 0.5; }
+.drum { position: relative; }
+.drum span { translate: 0 var(--off, 0); }
+.drum .beyond { position: absolute; left: 0; right: 0; top: -1.6rem; height: 1.6rem; }
+.drum .beyond:last-child { top: auto; bottom: -1.6rem; }
 .drum .face { border-block: 1px solid rgb(0 0 0 / 0.35); padding-top: 0.12em; }
 .letters .drum { width: 3.5rem; }
 .colours .drum { width: 6rem; background: #1b1411 !important; }
@@ -115,7 +119,7 @@ body[data-story='ward'] .sheet { background: var(--bone); }
 .slot.paper:is(.object, .ledger) { padding-left: 3.6em; }
 .slot.paper.report { padding-top: 2.1em; }
 .slot span { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
-.turn { display: flex; justify-content: space-between; margin-top: auto; padding-top: 0.8rem; }
+.pager { display: flex; justify-content: space-between; margin-top: auto; padding-top: 0.8rem; }
 .picker-head { display: flex; align-items: center; gap: 0.7rem; margin-bottom: 0.8rem; }
 .picker-head p { flex: 1; line-height: 1.25; }
 .picker-head input { width: 9.5rem; }

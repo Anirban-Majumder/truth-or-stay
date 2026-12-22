@@ -144,6 +144,9 @@ const details: Box[] = [
   { at: [6.9, 0.004, -3.6], size: [0.34, 0.008, 0.34], mat: 'duct', solid: false }, // drain
   { at: [4.12, 1.36, -10.8], size: [0.34, 0.02, 0.26], mat: 'linen', solid: false },
   { at: [4.12, 1.4, -10.8], size: [0.05, 0.05, 0.19], mat: 'duct', solid: false }, // the handle
+  // The mirror over the sink. It has a flag so that it is not part of the baked light.
+  { at: [-7.2, 1.6, 2.62], size: [0.5, 0.62, 0.03], mat: 'wood-dark', solid: false, showIf: 'power' },
+  { at: [-7.2, 1.6, 2.64], size: [0.43, 0.55, 0.02], mat: 'steel', solid: false, showIf: 'power' },
 ];
 
 /** The way out is on fire: a beam to go under, and a bed to go over. The flames reach the walls on both sides. */
@@ -297,7 +300,7 @@ const interactables: Interactable[] = [
   { id: 'office-drawer', label: 'Open the desk drawer', at: [7.75, 0.55, 4.52], size: [0.42, 0.36, 0.08] },
   { id: 'phonograph', label: 'Play the dictation machine', at: [5.6, 0.95, 1.5], size: [0.6, 0.4, 0.6] },
   { id: 'filing-cabinet', label: 'Look in the filing cabinet', at: [5.6, 0.8, 5.33], size: [0.5, 1, 0.08] },
-  { id: 'white-coat', label: 'Look at the white coat', at: [8.9, 1.4, 2.4], size: [0.12, 0.8, 0.8] },
+  { id: 'white-coat', label: 'Look at the coat on the hook', at: [8.9, 1.4, 2.4], size: [0.12, 0.8, 0.8] },
   { id: 'safe', label: 'Examine the safe', at: [8.65, 0.45, 5.25], size: [0.6, 0.8, 0.1] },
 
   { id: 'linen-door', label: 'Try the linen room door', at: [-5.02, 1.2, -5.9], size: [0.1, 2.3, 1.2], hideIf: 'open:linen' },
@@ -382,6 +385,7 @@ export const ward: Layout = {
     path: [[2.6, 0, -8.6], [2.6, 0, -7.4], [0, 0, -6.9], [0, 0, 6.4], [0, 0, -6.9], [2.6, 0, -7.4], [2.6, 0, -8.6]],
     sight: 9,
     near: 1.5,
+    within: { at: [0, 0, 0], size: [10.2, 3, 16.2] },
     caughtAt: { at: [3.5, 0, 0], yaw: Math.PI / 2 },
   },
 };

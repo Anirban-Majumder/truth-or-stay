@@ -1,9 +1,11 @@
 import { setTension, sfx, startAmbience, stopAmbience, unlockAudio } from './audio.ts';
 import type { Game } from './game.ts';
 import { Net } from './net.ts';
+import { fillScreen, homeScreenTip, stayAwake } from './phone.ts';
 import { LAYOUTS } from './shared/layouts/index.ts';
 import type { Vec3 } from './shared/layout.ts';
 import type { Clue, Ending, ServerMessage, Stance, StoryCard, TeamState } from './shared/protocol.ts';
+import { onInputChange, usingTouch } from './touch.ts';
 import type { Line } from './ui/chat.ts';
 import { Hud } from './ui/hud.ts';
 import { lobby, menu, type Lobby } from './ui/menu.ts';
@@ -18,7 +20,11 @@ type Kind = 'intro' | 'read' | 'talk' | 'lock' | 'notebook' | 'menu';
 type Open = { kind: Kind; panel: Panel; clue?: Clue };
 
 const seatKey = (code: string) => `mr:seat:${code}`;
-const SPEED_KEY = 'mr:sensitivity';
+/** Thumbs and mice each keep their own speed. */
+const speedKey = () => (usingTouch() ? 'mr:sensitivity-touch' : 'mr:sensitivity');
+const speed = () => Number(localStorage.getItem(speedKey())) || 1;
+/** A phone that was away this long comes back on a fresh line. */
+const AWAY_MS = 8000;
 /** Seconds left at which the music starts to press. */
 const NERVOUS = 600;
 
@@ -88,6 +94,19 @@ export class App {
       unlockAudio();
       if (e.button === 1 && this.hud && !this.panels.length) this.point();
     });
+    // An iPhone only allows sound once the finger has left the glass, and takes it back after a call or a lock.
+    for (const type of ['pointerup', 'touchend'] as const) window.addEventListener(type, () => usingTouch() && unlockAudio());
+    onInputChange((touch) => {
+      this.game?.setSensitivity(speed());
+      // Nobody holds a crouch key yet, so standing up here could get somebody caught.
+      if (!touch && this.round.phase === 'gone') this.game?.setLow(false);
+      this.showFree();
+    });
+    let left = 0;
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) left = Date.now();
+      else if (usingTouch()) this.net.wake(Date.now() - left > AWAY_MS);
+    });
     // Nothing is drawn in a hidden tab, so the walker stood still there while his round went on.
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden && this.round.phase === 'walk') this.game?.patrol('walk', performance.now() - this.round.since);
@@ -135,7 +154,10 @@ export class App {
       story: room.story,
       self: room.you.id,
       history: this.chat,
-      start: () => this.net.send({ t: 'start' }),
+      start: () => {
+        void fillScreen();
+        this.net.send({ t: 'start' });
+      },
       leave: () => this.leave(),
       say: (text) => this.net.send({ t: 'chat', text }),
     });
@@ -273,6 +295,7 @@ export class App {
 
   private setRound(phase: Message<'patrol'>['phase'], since: number): void {
     this.round = { phase, since };
+    if (phase === 'gone' && !usingTouch()) this.game?.setLow(false);
     this.game?.patrol(phase, performance.now() - since);
     this.hud?.patrol(phase);
     this.feelTheClock();
@@ -354,10 +377,14 @@ export class App {
           this.looking = locked;
           this.showFree();
         },
+        missed: (target) => this.hud?.missed(target),
+        low: (on) => this.hud?.thumbs.setLow(on),
       });
       // The player may have left while this was going on, and may even be building another room by now.
       if (this.building !== building) return game.dispose();
-      game.setSensitivity(Number(localStorage.getItem(SPEED_KEY)) || 1);
+      game.setSensitivity(speed());
+      // Never switched off here, so that ?stats keeps working.
+      if (localStorage.getItem('mr:stats') === '1') game.showStats(true);
       this.game = game;
     })().catch((error: unknown) => {
       if (this.building !== building) throw error;
@@ -397,15 +424,20 @@ export class App {
     this.showScreen(null);
     const first = !this.hud;
     if (!this.hud) {
-      this.hud = new Hud(room.code, room.story.id, this.chat, {
+      const actions = {
         notebook: () => this.toggleNotebook(),
         menu: () => this.toggleMenu(),
         chat: () => this.hud?.chat.open(),
-        say: (text) => {
+        point: () => this.point(),
+        say: (text: string) => {
           if (!this.net.send({ t: 'chat', text })) this.hud?.toast('Not sent. The connection is down.');
         },
-      });
+      };
+      this.hud = new Hud(room.code, room.story.id, this.chat, actions, game);
       this.ui.prepend(this.hud.root);
+      stayAwake(true);
+      // Back after a reload in the middle of a round: stay down.
+      if (usingTouch()) game.setLow(room.stance.crouch);
       startAmbience(room.story.id);
       game.start();
       this.pulse = window.setInterval(() => this.feelTheClock(), 5000);
@@ -431,6 +463,9 @@ export class App {
         panel: intro(room.story, () => {
           this.close();
           hud.teach();
+          void fillScreen();
+          const tip = homeScreenTip();
+          if (tip) hud.toast(tip);
         }),
       });
     } else this.showFree();
@@ -450,6 +485,7 @@ export class App {
     this.panels.push(next);
     this.ui.append(next.panel.root);
     this.hud?.chat.close();
+    this.hud?.thumbs.release();
     this.game?.setControlling(false);
     this.showFree();
     next.panel.root.focus({ preventScroll: true });
@@ -494,7 +530,7 @@ export class App {
 
   /** Without a panel the mouse should be looking around. When the browser let go of it, say how to go on. */
   private showFree(): void {
-    this.hud?.setFree(!this.looking && !this.panels.length && this.room?.phase === 'playing', this.panels.length > 0);
+    this.hud?.setFree(!this.looking && !usingTouch() && !this.panels.length && this.room?.phase === 'playing', this.panels.length > 0);
   }
 
   /** Opens the next find, unless something else is open. */
@@ -546,7 +582,6 @@ export class App {
   private toggleMenu(): void {
     if (this.top?.kind === 'menu') return this.close();
     const room = this.room!;
-    const speed = Number(localStorage.getItem(SPEED_KEY)) || 1;
     void import('./game.ts').then(({ quality }) => {
       if (!this.hud || this.ended) return;
       this.open({
@@ -555,15 +590,20 @@ export class App {
           story: room.story,
           link: `${location.origin}${location.pathname}?room=${room.code}&seat=${room.you.token}`,
           quality: quality(),
-          sensitivity: speed,
+          sensitivity: speed(),
           setSensitivity: (value) => {
-            localStorage.setItem(SPEED_KEY, String(value));
+            localStorage.setItem(speedKey(), String(value));
             this.game?.setSensitivity(value);
           },
           setQuality: (value) => {
             // Lights and shadows are set up once, so this reloads and takes the same seat.
             localStorage.setItem('mr:quality', value);
             location.reload();
+          },
+          stats: localStorage.getItem('mr:stats') === '1',
+          setStats: (on) => {
+            localStorage.setItem('mr:stats', on ? '1' : '0');
+            this.game?.showStats(on);
           },
           resume: () => this.close(),
           leave: () => this.leave(),
@@ -623,6 +663,7 @@ export class App {
 
   private teardown(): void {
     stopAmbience();
+    stayAwake(false);
     clearInterval(this.pulse);
     this.drop(0);
     this.finds = [];
@@ -646,6 +687,7 @@ export class App {
     if (!this.hud) return reveal();
     // Give the moment itself time to be seen.
     this.drop(0);
+    this.hud.thumbs.release();
     this.game?.setControlling(false);
     this.showFree();
     setTimeout(reveal, end.won ? 2200 : 800);

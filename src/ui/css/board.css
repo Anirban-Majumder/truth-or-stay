@@ -6,7 +6,7 @@
 .notebook .find { width: 11rem; }
 .board-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr 18.5rem; gap: 1rem; }
 .cork-frame { display: flex; flex-direction: column; min-height: 0; border: 12px solid #4a2f1b; border-image: linear-gradient(135deg, #6b4629, #3c2413 40%, #59381f) 1; background: #3c2413; }
-.cork { position: relative; flex: 1; min-height: 0; overflow: hidden; background: radial-gradient(90% 90% at 40% 30%, rgb(255 225 170 / 0.12), rgb(30 12 0 / 0.42)), url('/textures/cork.webp') 0 0 / 460px, #a87b4c; color: var(--ink); touch-action: none; }
+.cork { position: relative; flex: 1; min-height: 0; overflow: clip; background: radial-gradient(90% 90% at 40% 30%, rgb(255 225 170 / 0.12), rgb(30 12 0 / 0.42)), url('/textures/cork.webp') 0 0 / 460px, #a87b4c; color: var(--ink); touch-action: none; }
 body[data-story='ward'] .cork { background: radial-gradient(90% 90% at 40% 30%, rgb(190 230 215 / 0.1), rgb(0 14 12 / 0.55)), url('/textures/cork.webp') 0 0 / 460px, #8f7a58; }
 .board-status { padding: 0.5rem 0.3rem 0; line-height: 1.3; min-height: 1.9rem; }
 .board-status.good { color: var(--mint); font-weight: 700; }

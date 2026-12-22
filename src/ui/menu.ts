@@ -1,6 +1,7 @@
 import type { PlayerInfo, StoryCard, StoryId } from '../shared/protocol.ts';
 import { Chat, type Line } from './chat.ts';
 import { copy, dot, drawing, h } from './dom.ts';
+import './viewport.ts';
 
 /** What the front page says about each room. The full synopsis comes from the server in the lobby. */
 const ROOMS = {
@@ -17,9 +18,6 @@ const posterArt = `<path d="M0 0h420v190H0z" fill="#7d1713"/>
 <g fill="#221b14"><ellipse cx="210" cy="158" rx="40" ry="7"/><path d="M186 156l-5-46q29-9 58 0l-5 46q-24 6-48 0z"/></g><path d="M185 143q25 7 50 0l1-9q-26 6-52 0z" fill="#a0221d"/>
 <path d="M262 160l58-9" stroke="#221b14" stroke-width="4" stroke-linecap="round"/><path d="M262 160l9-1.500" stroke="#fff3cf" stroke-width="4" stroke-linecap="round"/>`;
 
-/** Phones and tablets can look, but not walk. */
-const touchOnly = () => matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
-
 export function menu(options: {
   code: string;
   error: string;
@@ -28,8 +26,9 @@ export function menu(options: {
   create(story: StoryId, name: string): void;
   join(code: string, name: string): void;
 }): HTMLElement {
-  const name = h('input', { id: 'name', type: 'text', maxLength: 18, placeholder: 'Your name', autocomplete: 'nickname', value: localStorage.getItem('mr:name') ?? '' });
-  const code = h('input', { id: 'code', type: 'text', maxLength: 5, placeholder: 'ABCDE', value: options.code, autocomplete: 'off', spellcheck: false });
+  const invited = !!options.code;
+  const name = h('input', { id: 'name', type: 'text', maxLength: 18, placeholder: 'Your name', autocomplete: 'nickname', enterKeyHint: invited ? 'go' : 'next', value: localStorage.getItem('mr:name') ?? '' });
+  const code = h('input', { id: 'code', type: 'text', maxLength: 5, placeholder: 'ABCDE', value: options.code, autocomplete: 'off', autocapitalize: 'characters', enterKeyHint: 'go', spellcheck: false });
   /** The name, or null after pointing out that there is none. */
   const named = (): string | null => {
     const value = name.value.trim();
@@ -47,7 +46,6 @@ export function menu(options: {
     if (who) options.create(story, who);
   };
   const nameLabel = h('span', {}, 'You are');
-  const invited = !!options.code;
 
   const poster = h(
     'article',
@@ -75,13 +73,6 @@ export function menu(options: {
       ].flatMap(([k, v]) => [h('dt', {}, k!), h('dd', {}, v!)]),
     ),
     h('button', { type: 'button', onclick: open('ward') }, 'Open this room'),
-  );
-
-  const small = h(
-    'div',
-    { className: 'desktop-note', role: 'dialog', 'aria-label': 'Needs a keyboard' },
-    h('p', {}, 'Mystery Rooms needs a keyboard, a mouse and a larger screen. Open this page on a computer to play.'),
-    h('button', { type: 'button', onclick: () => small.remove() }, 'Continue anyway'),
   );
 
   return h(
@@ -117,7 +108,6 @@ export function menu(options: {
         options.reclaim && h('button', { type: 'button', onclick: options.reclaim }, 'Take my seat here'),
       ),
     h('div', { className: 'rooms' }, poster, chart),
-    (touchOnly() || innerWidth < 760) && small,
   );
 }
 

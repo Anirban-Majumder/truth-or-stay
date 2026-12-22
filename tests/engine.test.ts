@@ -417,6 +417,11 @@ describe('the round', () => {
     expect(see(20, -16, true)).toBe(false);
     expect(see(20, -18.6, true)).toBe(true);
     expect(see(0, -10.5)).toBe(false);
+    // Somebody in a side room is not looked for, even with the door open between them.
+    const kept = { ...patrol, within: { at: [0, 0, -16] as [number, number, number], size: [60, 3, 10] as [number, number, number] } };
+    const inside = (x: number, z: number) => catches(kept, [x, 0, -20], { p: [x, 0, z], crouch: false }, []);
+    expect(inside(20, -16)).toBe(true);
+    expect(inside(20, -22)).toBe(false);
     expect(patrolAt(patrol, 5000)!.at).toEqual([5, 0, -20]);
     expect(patrolAt(patrol, 41_000)).toBeNull();
   });
@@ -457,6 +462,22 @@ describe('the round', () => {
     expect(of(g, 'caught')).toHaveLength(2);
   });
 
+  test('nobody is caught while their browser is still building the room, but as soon as they move', () => {
+    const g = game();
+    g.use('start-round');
+    g.goTo('watchman');
+    const [asha] = g.ids as [string];
+    const { token } = g.room.save().players[0]!;
+    g.room.disconnect(asha);
+    g.room.resume(token, true);
+    while (g.last('patrol')?.phase !== 'walk') g.wait(250);
+    g.wait(GRACE_MS + 1000);
+    expect(g.last('caught')).toBeUndefined();
+    g.send({ t: 'move', ...g.state().stance });
+    g.wait(250);
+    expect(g.last('caught')).toBeDefined();
+  });
+
   test('a conditional wall hides only when it is there', () => {
     for (const screen of [false, true]) {
       const g = game({ start: [], derived: screen ? [{ do: [{ flag: 'screen' }] }] : [] });
@@ -494,7 +515,7 @@ describe('getting out', () => {
     expect(g.last('end')).toBeUndefined();
     // Ravi is waiting in the exit already.
     g.wait(250);
-    expect(g.last('announce')!.text).toContain('40 seconds');
+    expect(g.last('announce')!.text).toContain(`${EXIT_MS / 1000} seconds`);
     g.leave([g.ids[0]!]);
     const { ending } = g.last('end')!;
     expect(ending).toMatchObject({ won: true, title: 'Kept' });

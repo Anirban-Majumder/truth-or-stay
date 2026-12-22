@@ -14,7 +14,11 @@ import { ending, intro, loading, pause } from './screens.ts';
  *
  * menu, menu-invited, menu-error, lobby, loading, intro, pause, dialogue, ending-won, ending-lost, hud-circus, hud-free,
  * hud-ward-patrol, hud-ward-low, hud-caught, read-<clue style or id>, board-empty|few|full|note|linked|unlinked,
- * lock-<lock id>[&result=wrong|hunch|good|jam], statement, statement-picker
+ * &notch adds the safe areas of an iPhone. board-full&plain leaves the board without an open card
+ * (&strings: with all the string there is),
+ * board-pockets shows what the team carries.
+ *
+ * lock-<lock id>[&result=wrong|hunch|good|jam], statement, statement-picker, statement-paper
  */
 const PLAYERS: PlayerInfo[] = ['Asha', 'Benedikt the Bold', 'Chidi', 'Mara'].map((name, i) => ({ id: `p${i}`, name, color: i, online: i !== 2, host: i === 0 }));
 
@@ -50,6 +54,7 @@ export function gallery(ui: HTMLElement, name: string): void {
   const tale = STORIES[id];
   const card: StoryCard = { id, title: tale.title, synopsis: tale.synopsis, minutes: tale.minutes };
   document.body.dataset.story = id;
+  if (params.has('notch')) for (const [side, size] of [['--left', 50], ['--right', 50], ['--bottom', 21]] as const) document.documentElement.style.setProperty(side, `${size}px`);
   document.body.style.background = `radial-gradient(60% 70% at 50% 40%, ${ward ? '#33443f, #0a1010' : '#7a4326, #1d0d0a'})`;
 
   const clues: Clue[] = Object.entries(tale.clues).map(([clue, c], i) => ({ id: clue, ...c, by: PLAYERS[i % 4]!.name }));
@@ -88,7 +93,7 @@ export function gallery(ui: HTMLElement, name: string): void {
   else if (name === 'intro') show(intro(card, nothing).root);
   else if (name === 'pause') {
     makeHud();
-    show(pause({ story: card, link: '', quality: 'medium', sensitivity: 1, setSensitivity: nothing, setQuality: nothing, resume: nothing, leave: nothing }).root);
+    show(pause({ story: card, link: '', quality: 'medium', sensitivity: 1, setSensitivity: nothing, setQuality: nothing, stats: true, setStats: nothing, resume: nothing, leave: nothing }).root);
   } else if (name === 'dialogue') {
     const [npc, script] = Object.entries(tale.npcs)[0]!;
     const say = script.topics.flatMap((t) => t.do).flatMap((e) => ('say' in e ? [e.say] : []))[0]!;
@@ -144,6 +149,7 @@ export function gallery(ui: HTMLElement, name: string): void {
     const result = params.get('result');
     const panel = lockPanel(lockView(key, lock), 0, { submit: nothing, close: nothing, board: nothing, cards: () => clues, draftKey: 'gallery' });
     show(panel.root);
+    if (name === 'statement-paper') [...panel.root.querySelectorAll('button')].filter((b) => b.textContent === 'Read it over').forEach((b) => b.click());
     if (name === 'statement-picker') panel.root.querySelector<HTMLElement>('.slot')!.click();
     if (lock.kind === 'switches') panel.root.querySelectorAll<HTMLElement>('.knife').forEach((k, i) => i % 2 && k.click());
     if (lock.kind === 'tune') panel.root.querySelectorAll<HTMLElement>('.pipe').forEach((k, i) => i % 3 === 0 && k.click());
@@ -160,17 +166,19 @@ export function gallery(ui: HTMLElement, name: string): void {
     if (which === 'board-full') {
       mine.notes = ['Who had the key?', 'Ask Goliath about Leeds again', 'Pip is lying about nine o clock, look at the photo', '', 'Sky, sun, rose, grass'].map((text, i) => ({ id: `n${i}`, text }));
       mine.links = [['n0', clues[4]!.id], [clues[1]!.id, clues[9]!.id]];
+      if (params.has('strings')) for (let i = 0; mine.links.length < 80; i++) mine.links.push([clues[i % 20]!.id, clues[20 + ((i * 7) % 9)]!.id]);
     }
     const start: TeamState = which === 'board-empty' ? { flags: [], clues: [], items: [], threads: [] } : which === 'board-full' ? full : few;
     notebook.restore('gallery', mine, which === 'board-full' ? { ...full, clues: clues.slice(0, -2) } : start);
     if (which === 'board-full') notebook.setTeam(full);
     const panel = notebook.open(nothing);
     show(panel.root);
-    const button = (text: string) => [...panel.root.querySelectorAll('button')].find((b) => b.textContent === text)!;
+    const button = (text: string) => [...panel.root.querySelectorAll('button')].find((b) => b.textContent!.startsWith(text))!;
     if (which === 'board-full') {
       button('Tidy up').click();
       if (!params.has('plain')) notebook.select(threads[0]!.insight);
     } else if (which === 'board-few') notebook.select(few.clues[1]!.id);
+    else if (which === 'board-pockets') button('Carried').click();
     else if (which === 'board-note') button('Write a note').click();
     else if (which === 'board-linked' || which === 'board-unlinked') {
       // Tied by hand, the way a player would.

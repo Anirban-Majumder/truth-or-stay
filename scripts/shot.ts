@@ -10,6 +10,7 @@ import type { Stats } from '../src/world/stats.ts';
  *   bun run shot --views file.json  many in one go: [{ "name": "a", "query": "view=ward" }, ...]
  *
  * --stats prints the draw calls and triangles of the last frame. WIDTH and HEIGHT set the size of the window.
+ * TOUCH=1 makes it a phone: fingers instead of a mouse, and a sharper screen (SCALE, 2 unless set).
  */
 type View = { name: string; query: string };
 
@@ -33,7 +34,7 @@ const browser = await chromium.launch({
 const errors: string[] = [];
 try {
   // One context for all: textures and models stay in the browser's cache.
-  const context = await browser.newContext({ viewport: { width, height } });
+  const context = await browser.newContext({ viewport: { width, height }, ...(process.env.TOUCH && { hasTouch: true, isMobile: true, deviceScaleFactor: Number(process.env.SCALE ?? 2) }) });
   for (const { name, query } of views) {
     const page = await context.newPage();
     page.on('pageerror', (e) => errors.push(`${name}: ${e.stack ?? e.message}`));

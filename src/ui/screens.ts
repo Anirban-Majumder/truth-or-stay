@@ -1,29 +1,18 @@
 import { getVolume, isMuted, setVolume, sfx, toggleMute } from '../audio.ts';
 import type { Ending, StoryCard } from '../shared/protocol.ts';
+import { controls as rows, onInputChange, usingTouch } from '../touch.ts';
 import { copy, dot, h, plural } from './dom.ts';
 import type { Panel } from './panels.ts';
 
-const CONTROLS: [string[], string][] = [
-  [['W', 'A', 'S', 'D'], 'Walk'],
-  [['Mouse'], 'Look'],
-  [['E'], 'Touch, open or talk. So does a click'],
-  [['C'], 'Hold to crouch. So does Shift'],
-  [['Space'], 'Jump'],
-  [['N'], 'Evidence board'],
-  [['Q'], 'Point something out to the others'],
-  [['T'], 'Chat'],
-  [['M'], 'Menu'],
-];
-
-const controls = (story: StoryCard) =>
-  h(
-    'dl',
-    { className: 'controls' },
-    ...[...CONTROLS, ...(story.id === 'ward' ? [[['F'], 'Torch on and off'] as [string[], string]] : [])].flatMap(([keys, does]) => [
-      h('dt', {}, ...keys.map((k) => h('kbd', {}, k))),
-      h('dd', {}, does),
-    ]),
-  );
+/** The keys, or the buttons and gestures. Follows the player who changes from one to the other. */
+function controls(story: StoryCard): HTMLElement {
+  const list = h('dl', { className: 'controls' });
+  const fill = () =>
+    list.replaceChildren(...rows(story.id === 'ward').flatMap(([names, does]) => [h('dt', {}, ...names.map((k) => h('kbd', { className: 'keep' }, k))), h('dd', {}, does)]));
+  fill();
+  const stop = onInputChange(() => (list.isConnected ? fill() : stop()));
+  return list;
+}
 
 /** While the room is being built. */
 export function loading(title: string, step: string): { root: HTMLElement; step(text: string): void } {
@@ -66,6 +55,9 @@ export function pause(options: {
   sensitivity: number;
   setSensitivity(value: number): void;
   setQuality(value: Quality): void;
+  /** Whether the performance numbers are on the screen. */
+  stats: boolean;
+  setStats(on: boolean): void;
   resume(): void;
   leave(): void;
 }): Panel {
@@ -113,7 +105,7 @@ export function pause(options: {
         { className: 'settings' },
         slider('Volume', getVolume(), [0, 1, 0.05], (v) => `${Math.round(v * 100)}%`, setVolume, () => sfx('clue')),
         h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: isMuted(), onchange: () => toggleMute() }), 'No sound at all'),
-        slider('Mouse speed', options.sensitivity, [0.3, 2.5, 0.1], (v) => v.toFixed(1), options.setSensitivity),
+        slider(usingTouch() ? 'Look speed' : 'Mouse speed', options.sensitivity, [0.3, 2.5, 0.1], (v) => v.toFixed(1), options.setSensitivity),
         h(
           'fieldset',
           { className: 'graphics' },
@@ -141,12 +133,13 @@ export function pause(options: {
           ),
           says,
           apply,
+          h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: options.stats, onchange: (e: Event) => options.setStats((e.currentTarget as HTMLInputElement).checked) }), 'Show performance (FPS, frame time)'),
         ),
         h(
           'div',
           { className: 'seat' },
           h('button', { type: 'button', className: 'quiet', onclick: (e: Event) => copy(options.link, e.currentTarget as HTMLButtonElement) }, 'Copy my rejoin link'),
-          h('p', { className: 'aside' }, 'Opens your own seat on another computer. Keep it to yourself.'),
+          h('p', { className: 'aside' }, `Opens your own seat on another ${usingTouch() ? 'device' : 'computer'}. Keep it to yourself.`),
         ),
       ),
       controls(options.story),
@@ -187,7 +180,7 @@ export function ending(end: Ending, leave: () => void): HTMLElement {
       ),
       end.paragraphs.length,
     ),
-    h('p', { className: 'skip' }, 'Click or press Space to read it all at once'),
+    h('p', { className: 'skip' }, usingTouch() ? 'Tap to read it all at once' : 'Click or press Space to read it all at once'),
   );
   const all = () => root.classList.add('all');
   setTimeout(all, (0.9 + end.paragraphs.length * beat + 1.4) * 1000);

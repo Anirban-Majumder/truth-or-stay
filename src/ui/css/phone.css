@@ -1,0 +1,47 @@
+/*
+ * The interface under a finger. css/phone*.css holds only rules under [data-input='touch'], so nothing here reaches a
+ * mouse. "Phone" is a window too low or too narrow for the desktop layout; a tablet keeps that and gets larger targets.
+ * --left, --right, --top and --bottom clear the notch: see touch.css.
+ */
+.touch-only, .phone-only { display: none !important; }
+[data-input='touch'] {
+  font-size: 16px;
+  .touch-only { display: revert !important; }
+  .mouse-only { display: none !important; }
+
+  /* Everything lives in the part of the window the keyboard leaves free: see viewport.ts. */
+  #ui { bottom: auto; top: var(--view-top, 0px); height: var(--view-h, 100%); }
+
+  button, input[type='text'], input[type='search'] { min-height: 2.75rem; }
+  button { touch-action: manipulation; }
+  .aside, small { font-size: 1rem; }
+  :is(.card, .lock, .dialogue, .reader, .screen, .evidence-box, .sheet, .line, .desk-card, .chat-log, .topics) { overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+  button:hover:not(:disabled) { filter: none; }
+  button.quiet:hover:not(:disabled) { background: transparent; }
+  button.quiet[aria-pressed='true']:hover:not(:disabled) { background: var(--string); }
+  button:active:not(:disabled) { filter: brightness(1.2); }
+
+  @media (max-height: 560px), (max-width: 640px) {
+    /* No strip under the panels: news shows for a moment under the header instead. */
+    --strip: 0px;
+    .phone-only { display: revert !important; }
+    /* The bar at the top of every panel. The clock stands at its left end. */
+    --bar: 3rem;
+    --clock: calc(var(--left) + 5.3rem);
+
+    .hud:not(:only-child) .top { z-index: 10; left: 0; right: 0; top: 0; translate: none; display: block; }
+    .hud:not(:only-child) .timer { position: absolute; left: var(--left); top: 0; height: var(--bar); align-items: center; font-size: 1.5rem; }
+    .hud:not(:only-child) .patrol { position: absolute; top: calc(var(--bar) - 0.2rem); left: 50%; translate: -50% 0; padding: 0.25rem 1rem 0.35rem; }
+    .hud:not(:only-child) .patrol strong { font-size: 1.15rem; }
+    .hud:not(:only-child) .patrol span { font-size: 1rem; }
+    .hud:not(:only-child) .offline { position: absolute; top: var(--bar); left: 50%; translate: -50% 0; white-space: nowrap; }
+    /* The newest line of chat or news lies over the title for a moment: never over the lock, never over a button. */
+    .hud:not(:only-child) :is(.low-left, .toasts) { left: var(--clock); right: calc(var(--right) + 8rem); top: 0.6rem; bottom: auto; width: auto; justify-items: start; }
+    .hud:not(:only-child) .toasts p { border: 0; }
+    .hud:not(:only-child) :is(.chat-log, .toasts) p { line-height: 1.75rem; }
+    /* The bar of the board is all buttons, so there it goes below. */
+    .hud:has(~ .notebook:not([hidden])) :is(.low-left, .toasts) { left: calc(var(--left) + 0.3rem); top: calc(var(--bar) + 0.6rem); }
+    .hud:not(:only-child) .middle { top: calc(var(--bar) + 0.2rem); width: 70%; }
+    .hud:not(:only-child) .who { display: none; }
+  }
+}

@@ -1,0 +1,95 @@
+/* The evidence board under a finger. pan.ts moves and zooms .cork inside .cork-view; --z is the zoom. */
+
+.cork-view { display: contents; }
+.strings .shade { display: none; }
+
+[data-input='touch'] {
+  .cork-view { position: relative; display: block; flex: 1; min-height: 0; overflow: hidden; touch-action: none; }
+  .cork { position: absolute; left: 0; top: 0; overflow: visible; transform-origin: 0 0; }
+  .cork.moving { will-change: transform; }
+  .cork.gliding { transition: transform 0.26s ease-out; }
+  /* A blurred shadow for each string is painted again at every step of a zoom. A second line looks the same. */
+  .strings .proven { filter: none; }
+  .strings .shade { display: revert; stroke: rgb(20 5 0 / 0.32); stroke-width: 6; }
+  .strings path { stroke-width: calc(var(--thick) / max(var(--z, 1), 0.5) * 0.8); }
+  .strings .own { --thick: 2px; } .strings .proven { --thick: 4.5px; } .strings .twist { --thick: 1.3px; } .strings .loose { --thick: 4px; }
+  .slip { display: none; }
+
+  .cork [data-id] .card-face { cursor: default; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .pin:hover .card-face { translate: none; }
+  .pin.held { scale: 1.08; }
+  .pin.held .card-face { outline: 4px solid var(--accent); }
+  /* From afar a card is its title, as large as the card can carry. */
+  [data-zoom='far'] .card-face { padding: 0.62em 0.32em 0.1em; font-size: calc(12.5px / var(--z)); line-height: 1.04; }
+  [data-zoom='far'] .card-face strong { line-height: 1.04; hyphens: auto; overflow-wrap: break-word; }
+  [data-zoom='far'] .card-face span { display: none; }
+  [data-zoom='far'] .mine .card-face span { display: block; font-size: 1.1em; line-height: 1; mask-image: none; }
+  [data-zoom='far'] .ledger .card-face { background: #dbe0c6; }
+  [data-zoom='far'] .insight .card-face { font-size: calc(14px / var(--z)); line-height: 0.95; }
+  [data-zoom='far'] .pin.fresh::after { font-size: calc(11px / var(--z)); }
+  .pin :is(.card-face) { outline-width: calc(3px / var(--z, 1)) !important; }
+
+  /* The pin keeps its size under the finger at any zoom, and answers a little around itself. */
+  .tack { --p: calc(6.5px / var(--z)); left: calc(50% - 20px / var(--z)); top: calc(-13px / var(--z)); width: calc(40px / var(--z)); height: calc(30px / var(--z)); min-height: 0; border-radius: 0; background: radial-gradient(circle at 50% 50%, #ff9c86 0 calc(var(--p) * 0.22), #d02a1c calc(var(--p) * 0.45), #7d110b var(--p), transparent calc(var(--p) * 1.08)); filter: drop-shadow(1px 3px 2px rgb(0 0 0 / 0.55)); }
+  .tack:hover:not(:disabled) { scale: none; filter: drop-shadow(1px 3px 2px rgb(0 0 0 / 0.55)); }
+  .pin:is(.tied, .target) .card-face { outline-color: #ff4a38; }
+  .pin.tied { z-index: 5; }
+  .pin.tied .card-face { box-shadow: 0 0 0 calc(3px / var(--z, 1)) #ff4a38, 0 0 calc(18px / var(--z, 1)) calc(6px / var(--z, 1)) #ffdf9e; }
+  .tied .tack { scale: 1.3; }
+  .pin.tied { scale: 1.1; }
+  .pin.last { z-index: 1; }
+  /* A luggage tag is cut to shape, which would cut its outline off. */
+  .pin.object:is(.tied, .target) { filter: drop-shadow(0 0 calc(2px / var(--z, 1)) #ff4a38) drop-shadow(0 0 calc(4px / var(--z, 1)) #ff4a38); }
+  .pin.object.chosen { filter: drop-shadow(0 0 calc(2px / var(--z, 1)) var(--accent)); }
+  .strings.choosing .loose { opacity: 1; }
+
+  .zoom { position: absolute; right: 0.5rem; bottom: 0.5rem; z-index: 7; background: rgb(20 12 6 / 0.82); border-color: rgb(239 232 218 / 0.45); color: var(--chalk); font-weight: 400; }
+  .cork-view.zoomed .zoom .in, .cork-view:not(.zoomed) .zoom .out { display: none; }
+  .board-status { min-height: 1.5rem; }
+
+  @media (max-height: 560px), (max-width: 640px) {
+    .notebook { gap: 0; padding: 0; }
+    .notebook header { flex: none; height: var(--bar); gap: 0.45rem; padding: 0 var(--right) 0 var(--clock); }
+    .notebook header h2 { display: none; }
+    .notebook header button { padding: 0.3rem 0.75rem; white-space: nowrap; }
+    .notebook header .find { flex: 1 1 5rem; width: 5rem; max-width: 13rem; margin-right: auto; }
+    .board-body { display: block; position: relative; }
+    .cork-frame { height: 100%; border-width: 6px max(6px, calc(var(--right) - 6px)) max(6px, calc(var(--bottom) - 6px)) max(6px, calc(var(--left) - 6px)); }
+
+    /* With all of it showing every corner holds a card. Two fingers or a double tap zoom in. */
+    .cork-view:not(.zoomed) .zoom { display: none !important; }
+
+    /* Tying a string takes over the bar, so the next step is said where nothing is covered. */
+    .notebook .stop { display: none !important; }
+    .notebook.tying header > * { display: none !important; }
+    .notebook.tying header .stop { display: block !important; margin-left: auto; }
+    .board-status { position: absolute; z-index: 8; left: 50%; bottom: 0.7rem; translate: -50% 0; width: max-content; max-width: min(34rem, 72%); min-height: 0; padding: 0.4rem 0.9rem; background: rgb(12 8 6 / 0.93); border: 1px solid var(--line); text-align: center; line-height: 1.25; opacity: 0; transition: opacity 0.25s; pointer-events: none; }
+    .notebook.said .board-status { opacity: 1; }
+    .notebook.tying .board-status { opacity: 1; left: var(--clock); right: calc(var(--right) + 6.5rem); top: calc(-1 * var(--bar)); bottom: auto; translate: none; display: grid; align-items: center; width: auto; max-width: none; height: var(--bar); padding: 0; background: none; border: 0; text-align: left; font-size: 1.08rem; }
+
+    /* A card at reading size, or what the team carries, over the board. */
+    .notebook .desk { display: none; }
+    .notebook[data-sheet] .desk { position: absolute; inset: calc(-1 * var(--bar)) 0 0; z-index: 9; display: block; background: rgb(8 6 7 / 0.86); }
+    .desk .desk-card { display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr) 12.5rem; gap: 0 1rem; height: 100%; padding: 0 var(--right) 0 var(--clock); overflow: hidden; }
+    .desk .desk-card > .paper { --f: 1; grid-area: 1 / 1; place-self: center; width: min(33rem, 100%); max-height: calc(100% - 1rem); overflow: auto; }
+    .desk .desk-card > .photo { width: min(25rem, 100%); }
+    .desk .desk-card > .about { grid-area: 1 / 2; display: flex; flex-direction: column; align-items: stretch; justify-content: center; margin: 0; padding: 3.4rem 0 var(--bottom); overflow: auto; }
+    .desk .about button.link { padding: 0.55rem 0; text-align: left; }
+    .desk .desk-card > .aside { display: none; }
+    .desk .paper.mine { height: calc(100% - 1rem); display: flex; }
+    .desk .paper.mine textarea { height: 100%; resize: none; }
+    .desk-close { position: absolute; z-index: 2; top: 0.3rem; right: var(--right); width: 12.5rem; }
+    .carried { display: none; }
+    .notebook[data-sheet='pockets'] .desk-card { display: none; }
+    .notebook[data-sheet='pockets'] .carried { display: block; height: 100%; max-height: none; padding: 0.7rem calc(var(--right) + 13.5rem) var(--bottom) var(--clock); border: 0; }
+    .carried h3 { font-size: 1.4rem; }
+    .carried dt { margin-top: 0.5rem; }
+    .carried dd { font-size: 1.05rem; }
+  }
+
+  @media (min-height: 561px) and (min-width: 641px) {
+    .notebook :is(.stop, .carry, .desk-close) { display: none !important; }
+    .notebook .find { width: 9rem; }
+    .carried dd { font-size: 1rem; }
+  }
+}

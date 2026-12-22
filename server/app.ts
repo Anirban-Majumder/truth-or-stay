@@ -2,11 +2,13 @@ import { randomInt } from 'node:crypto';
 import { extname, resolve, sep } from 'node:path';
 import type { ServerWebSocket } from 'bun';
 import type { ServerMessage, StoryId } from '../src/shared/protocol.ts';
+import { gzipped } from './pack.ts';
 import { parse } from './parse.ts';
 import { Room, type SavedRoom } from './room.ts';
 import { loadRooms, setAside, writeRooms } from './store.ts';
 import { STORIES } from './story/index.ts';
 import type { Story } from './story/types.ts';
+import { addressOf, Visitors } from './visitors.ts';
 
 const DIST = resolve(import.meta.dirname, '..', 'dist');
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -18,7 +20,7 @@ const DESERTED_MS = 10 * 60_000;
 /** Messages a second, and how many may arrive at once after the connection stalled. */
 const RATE = { steady: 60, burst: 300 } as const;
 
-type Seat = { code?: string; player?: string; misses: number; budget: number; at: number };
+type Seat = { code?: string; player?: string; address: string | undefined; misses: number; budget: number; at: number };
 type Socket = ServerWebSocket<Seat>;
 
 export type ServerOptions = {
@@ -32,6 +34,7 @@ export type ServerOptions = {
 export function startServer(port: number, { hostname = '127.0.0.1', saveTo, stories = STORIES }: ServerOptions = {}) {
   const rooms = new Map<string, Room>();
   const sockets = new Map<string, Socket>();
+  const visitors = new Visitors();
 
   const key = (code: string, player: string): string => `${code}/${player}`;
   // The whole team gets the same object, one after the other, so it is written out once.
@@ -135,13 +138,16 @@ export function startServer(port: number, { hostname = '127.0.0.1', saveTo, stor
   function refuse(ws: Socket, reason: Extract<ServerMessage, { t: 'error' }>['reason'], message: string): void {
     reply(ws, { t: 'error', reason, message });
     // Slows down anyone trying codes at random.
-    if (reason === 'missing' && ++ws.data.misses >= 8) ws.close(4001, 'too many tries');
+    if (reason !== 'missing') return;
+    visitors.take(ws.data.address, 'misses');
+    if (++ws.data.misses >= 8) ws.close(4001, 'too many tries');
   }
 
   function receive(ws: Socket, raw: string): void {
     const message = parse(raw);
     if (!message) return;
     if (message.t === 'create') {
+      if (!visitors.take(ws.data.address, 'rooms')) return refuse(ws, 'busy', 'You have opened many rooms just now. Try again in a few minutes.');
       if (rooms.size >= MAX_ROOMS && !evict()) return refuse(ws, 'busy', 'The house is full. Try again shortly.');
       const room = createRoom(message.story);
       const seat = room.join(message.name);
@@ -149,6 +155,7 @@ export function startServer(port: number, { hostname = '127.0.0.1', saveTo, stor
       return;
     }
     if (message.t === 'join' || message.t === 'resume') {
+      if (visitors.spent(ws.data.address, 'misses')) return refuse(ws, 'busy', 'Too many wrong codes. Try again in a few minutes.');
       const room = rooms.get(message.code);
       if (!room) return refuse(ws, 'missing', `There is no room with the code ${message.code}.`);
       // A second click on Join must not take a second seat.
@@ -174,9 +181,11 @@ export function startServer(port: number, { hostname = '127.0.0.1', saveTo, stor
     async fetch(request, server) {
       const { pathname } = new URL(request.url);
       if (pathname === '/ws') {
-        return server.upgrade(request, { data: { misses: 0, budget: RATE.burst, at: Date.now() } })
-          ? undefined
-          : new Response('Expected a WebSocket', { status: 400 });
+        const address = addressOf(request.headers);
+        if (!visitors.take(address, 'sockets')) return new Response('Too many connections', { status: 429 });
+        if (server.upgrade(request, { data: { address, misses: 0, budget: RATE.burst, at: Date.now() } })) return undefined;
+        visitors.left(address);
+        return new Response('Expected a WebSocket', { status: 400 });
       }
       let path: string;
       try {
@@ -189,13 +198,18 @@ export function startServer(port: number, { hostname = '127.0.0.1', saveTo, stor
       if (!path.startsWith(DIST + sep) || !(await file.exists())) {
         // The page in place of a missing script or model would be kept by browsers as if it were that file.
         if (extname(path)) return new Response('Not found', { status: 404 });
-        file = Bun.file(resolve(DIST, 'index.html'));
+        path = resolve(DIST, 'index.html');
+        file = Bun.file(path);
       }
       if (!(await file.exists())) return new Response('Run "bun run build" first.', { status: 404 });
       const cache = pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache';
       // Without a tag to compare, every visit downloads all the models again.
-      const headers = { 'Cache-Control': cache, ETag: `"${file.size.toString(36)}-${file.lastModified.toString(36)}"` };
-      if (request.headers.get('if-none-match')?.includes(headers.ETag)) return new Response(null, { status: 304, headers });
+      const tag = `${file.size.toString(36)}-${file.lastModified.toString(36)}`;
+      // Weak, because the same file goes out both plain and gzipped.
+      const headers = { 'Cache-Control': cache, ETag: `W/"${tag}"`, Vary: 'Accept-Encoding' };
+      if (request.headers.get('if-none-match')?.includes(`"${tag}"`)) return new Response(null, { status: 304, headers });
+      const small = request.headers.get('accept-encoding')?.includes('gzip') ? await gzipped(path, tag) : null;
+      if (small) return new Response(small, { headers: { ...headers, 'Content-Type': file.type, 'Content-Encoding': 'gzip' } });
       return new Response(file, { headers });
     },
     websocket: {
@@ -218,7 +232,10 @@ export function startServer(port: number, { hostname = '127.0.0.1', saveTo, stor
           console.error(`Room ${ws.data.code} could not take a message:`, error);
         }
       },
-      close: release,
+      close(ws) {
+        visitors.left(ws.data.address);
+        release(ws);
+      },
     },
   });
 
@@ -240,7 +257,10 @@ export function startServer(port: number, { hostname = '127.0.0.1', saveTo, stor
     }
   }, 66);
 
-  const saver = setInterval(save, SAVE_MS);
+  const saver = setInterval(() => {
+    save();
+    visitors.tidy();
+  }, SAVE_MS);
 
   return {
     port: server.port,

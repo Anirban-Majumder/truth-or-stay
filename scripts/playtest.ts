@@ -1,6 +1,6 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
-import { freemem, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
@@ -14,17 +14,16 @@ import { PARTS, type Part } from './playtest/parts.ts';
  *
  *   bun run playtest [circus|ward] [--part name] [--speed n]
  *
- * Without --part all parts of the room run, each on a server of its own, two at a time when there is memory for it.
+ * Without --part all parts of the room run, one after the other, each on a server of its own.
  * A part that starts in the middle gets a saved room, as after a restart of the server. --speed is how fast the clock
  * of the server and of the pages runs: every limit in the game counts in seconds of that clock. 1 is a real evening.
  *
- * Saves shots/play-<room>-<part>-NN.png. Fails on any page error, server error, or walk the server did not accept.
+ * Saves shots/play-<room>-<part>-NN.png. Fails on any page or server error, and on anything that does not work as in the solution.
  */
 const args = process.argv.slice(2);
 const option = (name: string) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
 const rooms = (['circus', 'ward'] as StoryId[]).filter((r) => args.includes(r) || !(args.includes('circus') || args.includes('ward')));
 const wanted = option('--part');
-const GIGA = 2 ** 30;
 const children = new Set<ChildProcess>();
 // Whoever stops the test stops its browsers and servers too.
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
@@ -37,19 +36,13 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
 if (wanted && rooms.length === 1) process.exitCode = (await one(rooms[0]!, wanted, PARTS[wanted]!)) ? 0 : 1;
 else {
   const jobs = rooms.flatMap((room) => Object.keys(PARTS).filter((p) => (!wanted || p === wanted) && (PARTS[p]!.rooms ?? [room]).includes(room)).map((part) => ({ room, part })));
-  const lane = async (): Promise<void> => {
-    for (let job = jobs.shift(); job; job = jobs.shift()) {
-      const child = spawn(process.execPath, [import.meta.filename, job.room, '--part', job.part, ...(option('--speed') ? ['--speed', option('--speed')!] : [])], { stdio: ['ignore', 'pipe', 'pipe'] });
-      children.add(child);
-      let text = '';
-      for (const stream of [child.stdout, child.stderr]) stream.on('data', (d) => (text += d));
-      const code = await new Promise((done) => child.on('close', done));
-      children.delete(child);
-      console.log(text.trimEnd());
-      if (code) process.exitCode = 1;
-    }
-  };
-  await Promise.all(freemem() > 2.5 * GIGA ? [lane(), lane()] : [lane()]);
+  for (const job of jobs) {
+    const child = spawn(process.execPath, [import.meta.filename, job.room, '--part', job.part, ...(option('--speed') ? ['--speed', option('--speed')!] : [])], { stdio: 'inherit' });
+    children.add(child);
+    const code = await new Promise((done) => child.on('close', done));
+    children.delete(child);
+    if (code) process.exitCode = 1;
+  }
 }
 
 async function one(room: StoryId, name: string, part: Part): Promise<boolean> {
@@ -71,7 +64,7 @@ async function one(room: StoryId, name: string, part: Part): Promise<boolean> {
   });
   await initPhysics();
   const vite = await createServer({
-    // Its own cache, because two of these may run side by side.
+    // Its own cache.
     cacheDir: `node_modules/.vite-play/${room}-${name}`,
     server: { port: 0, strictPort: false, hmr: false, proxy: { '/ws': { target: `ws://127.0.0.1:${port}`, ws: true } } },
     logLevel: 'silent',
@@ -86,7 +79,7 @@ async function one(room: StoryId, name: string, part: Part): Promise<boolean> {
   let times = '';
   try {
     await part.play({
-      browser, room, speed, cold: true, layout: LAYOUTS[room], url: vite.resolvedUrls!.local[0]!,
+      browser, room, speed, still: true, layout: LAYOUTS[room], url: vite.resolvedUrls!.local[0]!,
       seats: start ? start.tokens.map((token) => `room=${start.code}&seat=${token}`) : [],
       shot: async (page, label) => void (await page.screenshot({ path: `shots/play-${room}-${name}-${String(++count).padStart(2, '0')}-${label}.png` })),
       error: (text) => errors.push(text),

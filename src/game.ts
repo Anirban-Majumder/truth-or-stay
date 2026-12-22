@@ -7,7 +7,8 @@ import { PLAYER, STEP } from './shared/constants.ts';
 import type { Layout, Vec3 } from './shared/layout.ts';
 import type { PlayerInfo, ServerMessage, Stance } from './shared/protocol.ts';
 import { Avatar, PLAYER_COLOURS } from './world/avatar.ts';
-import { SETTINGS, type Quality, type Settings } from './world/quality.ts';
+import { isFinger, onInputChange, usingTouch } from './touch.ts';
+import { SETTINGS, sharpness, type Quality, type Settings } from './world/quality.ts';
 import { Resolution } from './world/resolution.ts';
 import { Meter } from './world/stats.ts';
 import { World, type Pointed } from './world/world.ts';
@@ -24,6 +25,10 @@ type Hooks = {
   use(target: Pointed): void;
   move(stance: Stance): void;
   lockChanged(locked: boolean): void;
+  /** Something was tapped that cannot be used from here. */
+  missed?(target: Pointed): void;
+  /** The crouch button was switched on or off. */
+  low?(on: boolean): void;
 };
 type Fx = Extract<ServerMessage, { t: 'fx' }>;
 
@@ -31,6 +36,10 @@ const MOVE_EVERY = 1 / 15;
 /** Looking for what is under the crosshair, at most this often. */
 const LOOK_EVERY = 1 / 20;
 const LOOK_SPEED = 0.0022;
+/** The same for a thumb, in radians for each CSS pixel. */
+const THUMB_SPEED = 0.0046;
+/** A fingertip covers more than a point: how far around it a tap still finds something, in CSS pixels. */
+const FINGERTIP = 16;
 /** Metres between two footfalls. */
 const STRIDE = 0.78;
 const BLACKOUT = 2.1;
@@ -86,6 +95,11 @@ export class Game {
   /** The crouch keys really held down, also while a panel is open. */
   private crouchKeys = new Set<string>();
   private stayDown = false;
+  /** Crouching by the button on a touch screen, which stays on until it is tapped again. */
+  private low = false;
+  /** The thumb stick: to the right and forward, at most 1 long. */
+  private stick = { x: 0, y: 0 };
+  private host: HTMLElement;
   private torchOn = true;
   private shroud: HTMLElement;
   private black = 0;
@@ -93,15 +107,21 @@ export class Game {
   private right = new THREE.Vector3();
   private torchAim = new THREE.Vector3();
   private near: { avatar: Avatar; distance: number }[] = [];
+  /** For the performance numbers. */
+  private about: string;
 
   private constructor(host: HTMLElement, renderer: THREE.WebGPURenderer, layout: Layout, world: World, hooks: Hooks, settings: Settings) {
     this.renderer = renderer;
+    this.host = host;
     this.world = world;
     this.hooks = hooks;
     this.settings = settings;
     const { min, max, start } = settings.scale;
-    this.resolution = new Resolution(min, max, start);
+    // Phones start a little below their best and work their way up, so that a weak one does not stutter first.
+    this.resolution = new Resolution(min, max, devicePixelRatio > 2 ? start * 0.8 : start);
     this.meter = new Meter(host);
+    const gpu = 'isWebGPUBackend' in renderer.backend ? 'WebGPU' : 'WebGL 2';
+    this.about = `${settings.quality} graphics, ${gpu}`;
     this.walker = new Walker(layout);
     this.yaw = layout.spawn.yaw;
     this.camera.rotation.order = 'YXZ';
@@ -158,6 +178,18 @@ export class Game {
     const typing = (e: Event) => e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
 
     window.addEventListener('resize', () => this.resize(), { signal });
+    // A phone that is turned tells its new size late, and the bars of its browser come and go without a word.
+    const watch = new ResizeObserver(() => {
+      const { aspect } = this.camera;
+      if (this.host.clientHeight && Math.abs(this.host.clientWidth / this.host.clientHeight - aspect) > 1e-4) this.resize();
+    });
+    watch.observe(this.host);
+    signal.addEventListener('abort', () => watch.disconnect());
+    const stop = onInputChange((touch) => {
+      this.stick.x = this.stick.y = 0;
+      if (touch && document.pointerLockElement) document.exitPointerLock();
+    });
+    signal.addEventListener('abort', stop);
     window.addEventListener(
       'keydown',
       (e) => {
@@ -174,7 +206,8 @@ export class Game {
       'keyup',
       (e) => {
         this.keys.delete(e.code);
-        this.crouchKeys.delete(e.code);
+        // Whoever changed from fingers to keys expects to stand up on letting go.
+        if (this.crouchKeys.delete(e.code)) this.setLow(false);
       },
       { signal },
     );
@@ -191,7 +224,9 @@ export class Game {
     let travelled = 0;
     canvas.addEventListener(
       'pointerdown',
-      () => {
+      (e) => {
+        // Fingers are followed in thumbs.ts.
+        if (isFinger(e)) return;
         dragging = true;
         travelled = 0;
       },
@@ -199,8 +234,8 @@ export class Game {
     );
     window.addEventListener(
       'pointerup',
-      () => {
-        if (!dragging) return;
+      (e) => {
+        if (!dragging || isFinger(e)) return;
         dragging = false;
         if (!this.controlling || travelled > 6) return;
         if (document.pointerLockElement === canvas) this.use();
@@ -212,7 +247,7 @@ export class Game {
       'pointermove',
       (e) => {
         const locked = document.pointerLockElement === canvas;
-        if (!this.controlling || (!locked && !dragging)) return;
+        if (!this.controlling || (!locked && !dragging) || isFinger(e)) return;
         travelled += Math.abs(e.movementX) + Math.abs(e.movementY);
         this.yaw -= e.movementX * LOOK_SPEED * this.sensitivity;
         this.pitch = THREE.MathUtils.clamp(this.pitch - e.movementY * LOOK_SPEED * this.sensitivity, -1.45, 1.45);
@@ -224,6 +259,7 @@ export class Game {
 
   /** Hides the cursor and turns the mouse into looking. Some browsers refuse; dragging still works then. */
   async capture(): Promise<void> {
+    if (usingTouch()) return;
     try {
       await this.renderer.domElement.requestPointerLock();
     } catch {
@@ -239,20 +275,86 @@ export class Game {
     // Still holding the key when the panel closes counts as holding it.
     if (on) for (const code of this.crouchKeys) this.keys.add(code);
     this.jumpHeld = false;
+    this.stick.x = this.stick.y = 0;
     if (!on && document.pointerLockElement) document.exitPointerLock();
   }
 
   private resize(): void {
-    this.camera.aspect = innerWidth / innerHeight;
+    const { clientWidth: width, clientHeight: height } = this.host;
+    if (!width || !height) return;
+    this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     // A window dragged to another screen may have changed its pixel ratio too.
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.settings.pixels) * this.resolution.scale);
-    this.renderer.setSize(innerWidth, innerHeight);
+    const fine = sharpness(this.settings, width, height, devicePixelRatio);
+    // On a slow phone the picture may still get as coarse as one pixel for a CSS pixel.
+    this.resolution.min = Math.min(this.settings.scale.min, 1 / fine);
+    this.renderer.setPixelRatio(fine * this.resolution.scale);
+    this.renderer.setSize(width, height);
   }
 
   /** How far the view turns for the same movement of the mouse. 1 is normal. */
   setSensitivity(value: number): void {
     this.sensitivity = THREE.MathUtils.clamp(Number.isFinite(value) ? value : 1, 0.3, 3);
+  }
+
+  // Fingers: see thumbs.ts
+
+  get canvas(): HTMLCanvasElement {
+    return this.renderer.domElement;
+  }
+
+  /** False while a panel is open. */
+  get awake(): boolean {
+    return this.controlling;
+  }
+
+  /** `x` to the right and `y` forward, together at most 1 long. */
+  push(x: number, y: number): void {
+    if (this.controlling) this.stick = { x, y };
+  }
+
+  /** Turns the view by a drag of so many CSS pixels. */
+  turn(dx: number, dy: number): void {
+    if (!this.controlling) return;
+    const speed = THUMB_SPEED * this.sensitivity;
+    this.yaw -= dx * speed;
+    this.pitch = THREE.MathUtils.clamp(this.pitch - dy * speed * 0.85, -1.45, 1.45);
+  }
+
+  jump(held: boolean): void {
+    if (!held) this.keys.delete('Space');
+    else if (this.controlling) {
+      this.keys.add('Space');
+      this.jumpHeld = true;
+    }
+  }
+
+  get crouching(): boolean {
+    return this.low;
+  }
+
+  setLow(on: boolean): void {
+    if (on === this.low) return;
+    this.low = on;
+    this.hooks.low?.(on);
+  }
+
+  /** Uses whatever was tapped at this place in the window, by the same rules as the crosshair. */
+  useAt(x: number, y: number): void {
+    if (this.black > 0 || !this.controlling) return;
+    const box = this.canvas.getBoundingClientRect();
+    const stance = this.stance();
+    const eye = this.eyePoint();
+    const find = (dx: number, dy: number): Pointed | null => {
+      const at = new THREE.Vector3(((x + dx - box.left) / box.width) * 2 - 1, 1 - ((y + dy - box.top) / box.height) * 2, 0.5);
+      return this.world.pointed(eye, at.unproject(this.camera).sub(this.camera.position).normalize().toArray() as Vec3, stance);
+    };
+    let found = find(0, 0);
+    for (let i = 0; i < 8 && !found; i++) found = find(Math.cos((i * Math.PI) / 4) * FINGERTIP, Math.sin((i * Math.PI) / 4) * FINGERTIP);
+    if (!found) return;
+    if (found.reach !== 'ok') this.hooks.missed?.(found);
+    this.hooks.move(stance);
+    this.hooks.use(found);
   }
 
   toggleTorch(): void {
@@ -392,13 +494,17 @@ export class Game {
     const forward = Number(has('KeyW', 'ArrowUp')) - Number(has('KeyS', 'ArrowDown'));
     const right = Number(has('KeyD', 'ArrowRight')) - Number(has('KeyA', 'ArrowLeft'));
     const length = Math.hypot(forward, right) || 1;
+    // A stick pushed halfway walks at half speed.
+    const ahead = forward / length || this.stick.y;
+    const aside = right / length || this.stick.x;
+    const over = Math.max(1, Math.hypot(ahead, aside));
     const sin = Math.sin(this.yaw);
     const cos = Math.cos(this.yaw);
     return {
-      x: (-sin * forward + cos * right) / length,
-      z: (-cos * forward - sin * right) / length,
+      x: (-sin * ahead + cos * aside) / over,
+      z: (-cos * ahead - sin * aside) / over,
       jump: this.jumpHeld || has('Space'),
-      crouch: this.controlling ? has(...CROUCH) : this.stayDown,
+      crouch: this.controlling ? this.low || has(...CROUCH) : this.stayDown,
     };
   }
 
@@ -410,7 +516,12 @@ export class Game {
     if (this.adaptive && !document.hidden && this.resolution.sample(passed)) this.resize();
     this.advance(seconds);
     this.draw(seconds);
-    this.meter.count(this.renderer, passed, performance.now() - now, this.resolution.scale);
+    this.meter.count(this.renderer, passed, performance.now() - now, this.resolution.scale, this.about);
+  }
+
+  /** Shows or hides the numbers for frame rate, sharpness and drawing. */
+  showStats(on: boolean): void {
+    this.meter.show(on);
   }
 
   /** Moves the player on by `seconds` in fixed steps, and tells the server. */
@@ -452,7 +563,7 @@ export class Game {
       return;
     }
     if (flying && this.falling > 1.5) {
-      sfx('land', { gain: Math.min(1, this.falling / 6) });
+      sfx('land', { gain: Math.min(0.6, this.falling / 10) });
       this.jolt = Math.max(this.jolt, Math.min(0.12, this.falling * 0.02));
       this.stepIn = STRIDE / 2;
     }
@@ -463,7 +574,7 @@ export class Game {
     if (this.stepIn > 0) return;
     const cramped = walker.crouched && walker.underfoot() === 'duct';
     this.stepIn = walker.crouched ? STRIDE * 0.7 : STRIDE;
-    sfx(this.floorSound(), { gain: cramped ? 0.7 : walker.crouched ? 0.25 : 0.7 });
+    sfx(this.floorSound(), { gain: cramped ? 0.4 : walker.crouched ? 0.12 : 0.3 });
   }
 
   private floorSound(): string {
@@ -567,7 +678,7 @@ export class Game {
     if (!same) this.hooks.point(found);
   }
 
-  private use(): void {
+  use(): void {
     if (this.black > 0) return;
     this.look();
     if (!this.pointed) return;

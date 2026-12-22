@@ -35,7 +35,7 @@ export const HUNCH_JAM_MS = 3_000;
 export const TIES = { max: 6, windowMs: 60_000, blockMs: 45_000 } as const;
 export const NUDGE_COOLDOWN_MS = 40_000;
 /** How long the others have once the first player is out. */
-export const EXIT_MS = 40_000;
+export const EXIT_MS = 90_000;
 /** At the start of a walk nobody is caught yet. */
 export const GRACE_MS = 2_000;
 export const CAUGHT_MS = 45_000;
@@ -146,6 +146,8 @@ export class Room {
   private wrong = 0;
   private dirty = false;
   private moved = false;
+  /** Back in their seats, but their browser is still building the room: they cannot hide yet, so nobody catches them. */
+  private returning = new Set<string>();
   /** When the time was last sent. */
   private beatAt = 0;
   private send: Send;
@@ -275,6 +277,7 @@ export class Room {
     player.online = true;
     player.movedAt = this.now();
     player.stride = 2;
+    this.returning.add(player.id);
     this.touched = this.now();
     this.broadcastPlayers();
     this.moved = true;
@@ -458,7 +461,7 @@ export class Room {
     const boxes = this.layout.boxes.filter((box) => present(box, this.flags));
     for (const player of this.players.values()) {
       if (this.phase !== 'playing') return;
-      if (player.online && !round.caught.includes(player.id) && catches(patrol, walker.at, player.stance, boxes)) {
+      if (player.online && !this.returning.has(player.id) && !round.caught.includes(player.id) && catches(patrol, walker.at, player.stance, boxes)) {
         round.caught.push(player.id);
         this.seize(player, patrol.caughtAt);
       }
@@ -537,6 +540,7 @@ export class Room {
 
   private move(player: Player, { p, yaw, crouch }: Extract<ClientMessage, { t: 'move' }>): void {
     const now = this.now();
+    this.returning.delete(player.id);
     player.stride = Math.min(STRIDE, player.stride + ((now - player.movedAt) / 1000) * PLAYER.speed * 1.4);
     player.movedAt = now;
     const [x, y, z] = player.stance.p;

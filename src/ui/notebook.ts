@@ -1,11 +1,16 @@
 import { sfx } from '../audio.ts';
 import type { Board, Clue, Item, Note, ServerMessage, TeamState, Thread } from '../shared/protocol.ts';
+import { isFinger, onInputChange, usingTouch } from '../touch.ts';
 import { h, plural } from './dom.ts';
+import { PanZoom, type Point } from './pan.ts';
 import type { Panel } from './panels.ts';
 import { clueFace, KIND } from './reading.ts';
+import { keyboardUp } from './viewport.ts';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const GAP = 12;
+/** What it costs to hang a card over another one. More than any distance across the board. */
+const OVERLAP = 4000;
 /** Card sizes, in pixels at a root font size of 16. The board uses the largest one at which everything still fits. */
 const SIZES = [
   { name: 'large', w: 178, h: 128 },
@@ -18,8 +23,10 @@ type Size = { name: string; w: number; h: number };
 const MAX_NOTES = 30;
 const MAX_LINKS = 80;
 const LESSON = 'Drag from the pin of one card to another to tie them with string. If the two explain each other, the team gets a conclusion.';
+const TOUCH_LESSON = 'Tap a card to read it, hold it to move it. Tie two cards that explain each other, and the team gets a conclusion.';
+/** How long a finger rests on a card before it comes off the board, in milliseconds. */
+const PRESS = 260;
 
-type Point = [number, number];
 type Linked = Extract<ServerMessage, { t: 'linked' }>;
 type Actions = {
   save(board: Board): void;
@@ -46,7 +53,13 @@ export class Notebook {
   private saveTimer = 0;
 
   // Only while the board is open:
+  private root: HTMLElement | null = null;
   private cork: HTMLElement | null = null;
+  /** What the cork moves and zooms in under a finger. */
+  private view: HTMLElement | null = null;
+  private pan: PanZoom | null = null;
+  private count = h('span', { className: 'badge' });
+  private sayTimer = 0;
   private side = h('aside', { className: 'desk' });
   private status = h('p', { className: 'board-status', role: 'status' });
   private strings = document.createElementNS(SVG, 'svg');
@@ -63,10 +76,14 @@ export class Notebook {
   private from: string | null = null;
   /** The loose end of a string being pulled from a pin. */
   private loose: Point | null = null;
+  /** Every string on the board, so that a dragged card only pulls its own. */
+  private drawn: { a: string; b: string; paths: SVGPathElement[] }[] = [];
+  private looseLine = document.createElementNS(SVG, 'path');
 
   constructor(actions: Actions) {
     this.actions = actions;
     this.strings.classList.add('strings');
+    this.looseLine.setAttribute('class', 'loose');
   }
 
   get unread(): number {
@@ -126,6 +143,9 @@ export class Notebook {
   open(close: () => void): Panel {
     const cork = h('div', { className: 'cork' }, this.strings, this.slip);
     this.cork = cork;
+    const zoom = h('button', { type: 'button', className: 'zoom touch-only', onclick: () => this.pan?.toggle() }, h('span', { className: 'in' }, 'Closer'), h('span', { className: 'out' }, 'Whole board'));
+    const view = h('div', { className: 'cork-view' }, cork, zoom);
+    this.view = view;
     this.cards.clear();
     this.letGo();
     const tie = h(
@@ -139,7 +159,7 @@ export class Notebook {
           this.letGo();
           this.tying = on;
           this.mark();
-          if (on) this.say('Click two cards to tie them. Tie the same two again to cut the string.');
+          if (on) this.say(usingTouch() ? 'Tap the first card. Tying the same two again cuts the string.' : 'Click two cards to tie them. Tie the same two again to cut the string.');
         },
       },
       'Tie string',
@@ -156,6 +176,11 @@ export class Notebook {
         this.mark();
       },
     });
+    const stop = () => {
+      this.letGo();
+      this.mark();
+      this.sayNothing();
+    };
     const root = h(
       'section',
       { className: 'notebook', role: 'dialog', 'aria-label': 'Evidence board', tabIndex: -1 },
@@ -167,14 +192,27 @@ export class Notebook {
         h('button', { type: 'button', className: 'quiet', onclick: () => this.addNote() }, 'Write a note'),
         tie,
         h('button', { type: 'button', className: 'quiet', onclick: () => this.tidy() }, 'Tidy up'),
-        h('button', { type: 'button', onclick: close }, h('kbd', {}, 'N'), 'Back to the room'),
+        h('button', { type: 'button', className: 'quiet carry touch-only', onclick: () => this.showSheet('pockets') }, 'Carried', this.count),
+        h('button', { type: 'button', className: 'mouse-only', onclick: close }, h('kbd', {}, 'N'), 'Back to the room'),
+        h('button', { type: 'button', className: 'touch-only', onclick: close }, 'Close'),
+        h('button', { type: 'button', className: 'quiet stop touch-only', onclick: stop }, 'Stop tying'),
       ),
-      h('div', { className: 'board-body' }, h('div', { className: 'cork-frame' }, cork, this.status), this.side),
+      h('div', { className: 'board-body' }, h('div', { className: 'cork-frame' }, view, this.status), this.side),
     );
-    this.say(LESSON);
+    this.root = root;
+    this.say(this.lesson);
     // Sizes are only known once the board is on screen.
     const watcher = new ResizeObserver(() => this.sync());
     watcher.observe(cork);
+    watcher.observe(view);
+    const hands = () => {
+      this.pan?.dispose();
+      this.pan = usingTouch() ? new PanZoom(view, cork) : null;
+      this.showSheet('');
+      this.sync();
+    };
+    hands();
+    const stopListening = onInputChange(hands);
     this.paint();
     return {
       root,
@@ -182,12 +220,17 @@ export class Notebook {
         if (e.key !== 'Escape' || !(this.tying || this.from)) return false;
         this.letGo();
         this.mark();
-        this.say(LESSON);
+        this.say(this.lesson);
         return true;
       },
       dispose: () => {
         watcher.disconnect();
+        stopListening();
+        this.pan?.dispose();
+        this.pan = null;
         clearTimeout(this.peekTimer);
+        this.root = null;
+        this.view = null;
         this.cork = null;
         this.peeked = null;
         this.cards.clear();
@@ -205,6 +248,7 @@ export class Notebook {
     if (id) this.read(id);
     this.mark();
     this.paint();
+    if (usingTouch()) this.showSheet(id ? 'card' : '');
   }
 
   /** Sends the board now, for instance before the page goes away. */
@@ -221,6 +265,26 @@ export class Notebook {
   private say(text: string, tone = ''): void {
     this.status.textContent = text;
     this.status.className = `board-status ${tone}`;
+    // On a phone the line lies over the board, so it goes away again.
+    this.root?.classList.add('said');
+    clearTimeout(this.sayTimer);
+    this.sayTimer = window.setTimeout(() => this.root?.classList.remove('said'), 2600 + text.length * 40);
+  }
+
+  private sayNothing(): void {
+    this.say(this.lesson);
+    this.root?.classList.remove('said');
+  }
+
+  private get lesson(): string {
+    return usingTouch() ? TOUCH_LESSON : LESSON;
+  }
+
+  /** On a phone the reading column opens over the board, with one card or with what the team carries. */
+  private showSheet(sheet: '' | 'card' | 'pockets'): void {
+    if (!this.root) return;
+    if (sheet) this.root.dataset.sheet = sheet;
+    else delete this.root.dataset.sheet;
   }
 
   private showSlip(a: string, b: string, text: string, ok: boolean): void {
@@ -255,13 +319,15 @@ export class Notebook {
 
   private sync(): void {
     const cork = this.cork;
-    if (!cork?.clientWidth) return;
+    if (!cork || !(this.pan ? this.view : cork)?.clientWidth) return;
     const ids = this.ids;
+    this.count.textContent = this.team.items.length ? String(this.team.items.length) : '';
+    if (this.pan) this.spread(ids.length + 2);
     const [W, H] = [cork.clientWidth, cork.clientHeight];
     const scale = parseFloat(getComputedStyle(document.documentElement).fontSize) / 16;
     const sizes: Size[] = SIZES.map(({ name, w, h }) => ({ name, w: Math.round(w * scale), h: Math.round(h * scale) }));
     const room = (s: Size) => Math.floor((W - GAP) / (s.w + GAP)) * Math.floor((H - GAP) / (s.h + GAP));
-    this.size = sizes.find((s) => room(s) >= ids.length + 2) ?? sizes.at(-1)!;
+    this.size = (this.pan ? sizes[0] : undefined) ?? sizes.find((s) => room(s) >= ids.length + 2) ?? sizes.at(-1)!;
     cork.dataset.size = this.size.name;
     cork.style.setProperty('--w', `${this.size.w}px`);
     cork.style.setProperty('--h', `${this.size.h}px`);
@@ -289,6 +355,18 @@ export class Notebook {
     if (!this.note(this.selected)) this.paint();
   }
 
+  /** Under a finger the board is as large as its cards need, and starts zoomed out to show all of it. */
+  private spread(count: number): void {
+    const { pan, view } = this;
+    // The keyboard covers the board for a moment. The cards must not move for that.
+    if (!pan || !view?.clientWidth || !view.clientHeight || keyboardUp()) return;
+    const [{ w, h: tall }] = SIZES;
+    const fits = (s: number) => Math.floor((view.clientWidth / s - GAP) / (w + GAP)) * Math.floor((view.clientHeight / s - GAP) / (tall + GAP)) >= count;
+    let least = 0.9;
+    while (least > 0.25 && !fits(least)) least -= 0.01;
+    pan.layout(least);
+  }
+
   private card(id: string): HTMLElement {
     const clue = this.clue(id);
     const note = this.note(id);
@@ -308,14 +386,15 @@ export class Notebook {
 
   private handle(card: HTMLElement, face: HTMLElement, tack: HTMLElement, id: string): void {
     let dragged = false;
-    face.addEventListener('click', () => {
+    const tap = () => {
       if (dragged) return;
       if (this.tying || this.from) this.tieTo(id);
       else this.select(id);
-    });
+    };
+    face.addEventListener('click', tap);
     // Resting on a card reads it, moving on goes back to the chosen one. Never while a note is being written.
     const peek = () => {
-      if (this.from || this.note(this.selected) || !this.clue(id)) return;
+      if (usingTouch() || this.from || this.note(this.selected) || !this.clue(id)) return;
       this.peeked = id;
       this.paint();
       clearTimeout(this.peekTimer);
@@ -332,76 +411,142 @@ export class Notebook {
     face.addEventListener('focus', peek);
     face.addEventListener('blur', leave);
 
+    const carry = (down: PointerEvent) => {
+      const cork = this.cork!;
+      const start = this.board.spots[id]!;
+      const from = this.at(down);
+      const range: Point = [cork.clientWidth - this.size.w, cork.clientHeight - this.size.h];
+      const lift = () => {
+        dragged = true;
+        card.classList.add('held');
+      };
+      const move = (e: PointerEvent) => {
+        if (!dragged && Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < 5) return;
+        lift();
+        const to = this.at(e);
+        const at = (i: 0 | 1) => Math.min(100, Math.max(0, start[i] + ((to[i] - from[i]) / Math.max(1, range[i])) * 100));
+        this.board.spots[id] = [at(0), at(1)];
+        this.move(id);
+        this.pull(id);
+      };
+      if (isFinger(down)) lift();
+      this.track(down, move, () => {
+        card.classList.remove('held');
+        if (!dragged) return;
+        // Without a pointer resting on it nothing else would bring it out from under its neighbours.
+        for (const other of this.cards.values()) other.classList.toggle('last', isFinger(down) && other === card);
+        this.changed();
+      });
+    };
     face.addEventListener('pointerdown', (down) => {
       dragged = false;
       if (down.button || this.tying || this.from) return;
-      const cork = this.cork!;
-      const start = this.board.spots[id]!;
-      const range: Point = [cork.clientWidth - this.size.w, cork.clientHeight - this.size.h];
-      const move = (e: PointerEvent) => {
-        const [dx, dy] = [e.clientX - down.clientX, e.clientY - down.clientY];
-        if (!dragged && Math.hypot(dx, dy) < 5) return;
-        dragged = true;
-        card.classList.add('held');
-        const at = (i: 0 | 1, d: number) => Math.min(100, Math.max(0, start[i] + (d / Math.max(1, range[i])) * 100));
-        this.board.spots[id] = [at(0, dx), at(1, dy)];
-        this.move(id);
-        this.drawStrings();
+      if (!isFinger(down)) return carry(down);
+      // A finger that slides moves the board. One that rests takes the card down.
+      const waiting = new AbortController();
+      const press = window.setTimeout(() => {
+        waiting.abort();
+        if (!this.cork || !this.pan?.hold()) return;
+        navigator.vibrate?.(12);
+        carry(down);
+      }, PRESS);
+      const give = (e: PointerEvent) => {
+        if (e.type === 'pointermove' && !this.pan?.moved) return;
+        clearTimeout(press);
+        waiting.abort();
       };
-      this.track(move, () => {
-        card.classList.remove('held');
-        if (dragged) this.changed();
-      });
+      for (const type of ['pointermove', 'pointerup', 'pointercancel'] as const) window.addEventListener(type, give, { signal: waiting.signal });
     });
 
     let pulled = false;
+    let finger = false;
     tack.addEventListener('pointerdown', (down) => {
       if (down.button) return;
-      down.preventDefault();
-      pulled = false;
-      if (this.from) return;
-      const cork = this.cork!;
+      pulled = dragged = false;
+      finger = isFinger(down);
+      if (!finger) down.preventDefault();
+      let drop = () => {};
+      if (this.from || (finger && !this.pan?.rest(down, () => drop()))) return;
+      let over: string | null = null;
       const move = (e: PointerEvent) => {
-        if (!pulled && Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < 5) return;
+        if (!pulled && Math.hypot(e.clientX - down.clientX, e.clientY - down.clientY) < (finger ? 9 : 5)) return;
         if (!pulled) {
           pulled = true;
+          this.pan?.hold();
           this.from = id;
+          if (finger) this.selected = null;
           this.mark();
           this.say('Let go on the card it belongs with.');
         }
-        const box = cork.getBoundingClientRect();
-        this.loose = [e.clientX - box.left, e.clientY - box.top];
-        const over = this.under(e);
+        this.loose = this.at(e);
+        this.pullLoose();
+        const now = this.under(e);
+        if (now === over) return;
+        over = now;
         for (const [other, element] of this.cards) element.classList.toggle('target', other === over && other !== id);
-        this.drawStrings();
       };
-      this.track(move, (e) => {
+      drop = this.track(down, move, (e) => {
         if (!pulled) return;
-        const over = this.under(e);
+        const onto = this.under(e);
         this.loose = null;
-        if (over && over !== id) return this.tieTo(over);
+        if (onto && onto !== id) return this.tieTo(onto);
         this.letGo();
         this.mark();
-        this.say(LESSON);
+        if (finger) this.sayNothing();
+        else this.say(this.lesson);
         this.drawStrings();
       });
     });
     tack.addEventListener('click', () => {
       if (pulled) return void (pulled = false);
-      this.tieTo(id);
+      // From afar the pin covers much of its card, so a tap there means the card.
+      if (finger) tap();
+      else this.tieTo(id);
     });
   }
 
-  private track(move: (e: PointerEvent) => void, end: (e: PointerEvent) => void): void {
+  /** Where the pointer is on the board, whatever the zoom. */
+  private at(e: PointerEvent): Point {
+    const box = this.cork!.getBoundingClientRect();
+    const scale = this.pan?.scale ?? 1;
+    return [(e.clientX - box.left) / scale, (e.clientY - box.top) / scale];
+  }
+
+  /** Follows one pointer until it lets go. Returns what stops that early. */
+  private track(down: PointerEvent, move: (e: PointerEvent) => void, end: (e: PointerEvent) => void): () => void {
     const done = new AbortController();
     const { signal } = done;
-    const finish = (e: PointerEvent) => {
+    let last = down;
+    let frame = 0;
+    const mine = (e: PointerEvent) => e.pointerId === down.pointerId;
+    const stop = () => {
       done.abort();
-      if (this.cork) end(e);
+      cancelAnimationFrame(frame);
     };
-    window.addEventListener('pointermove', (e) => this.cork && move(e), { signal });
+    const finish = (e: PointerEvent) => {
+      if (!mine(e)) return;
+      stop();
+      if (this.cork) end(e);
+      this.pan?.release();
+    };
+    window.addEventListener(
+      'pointermove',
+      (e) => {
+        if (!this.cork || !mine(e)) return;
+        last = e;
+        move(e);
+      },
+      { signal },
+    );
     window.addEventListener('pointerup', finish, { signal });
     window.addEventListener('pointercancel', finish, { signal });
+    if (!isFinger(down)) return stop;
+    const follow = () => {
+      if (last !== down && this.pan?.nudge(last.clientX, last.clientY)) move(last);
+      frame = requestAnimationFrame(follow);
+    };
+    frame = requestAnimationFrame(follow);
+    return stop;
   }
 
   private under(e: PointerEvent): string | null {
@@ -456,18 +601,22 @@ export class Notebook {
     const taken = Object.keys(this.board.spots).filter((other) => this.ids.includes(other)).map((other) => this.corner(other));
     let best: Point = [GAP, GAP];
     let least = Infinity;
-    const step: Point = goal ? [14, 14] : [w + GAP, tall + GAP];
-    for (let y = GAP; y <= H; y += step[1]) {
-      for (let x = GAP; x <= W; x += step[0]) {
-        let cost = goal ? Math.hypot(x - goal[0], y - goal[1]) : (y / tall) * 20 + x / w;
-        for (const [ox, oy] of taken) {
-          const across = Math.min(x, ox) + w + 4 - Math.max(x, ox);
-          const down = Math.min(y, oy) + tall + 4 - Math.max(y, oy);
-          if (across > 0 && down > 0) cost += 400 + across * down * 0.5;
-        }
-        if (cost < least) {
-          least = cost;
-          best = [x, y];
+    const neat: Point = [w + GAP, tall + GAP];
+    // The neat rows first. Cards of another size, or moved by hand, may be in the way of every one of those places.
+    for (const step of goal ? [[14, 14] as Point] : [neat, [14, 14] as Point]) {
+      if (least < OVERLAP) break;
+      for (let y = GAP; y <= H; y += step[1]) {
+        for (let x = GAP; x <= W; x += step[0]) {
+          let cost = goal ? Math.hypot(x - goal[0], y - goal[1]) : (y / tall) * 20 + x / w;
+          for (const [ox, oy] of taken) {
+            const across = Math.min(x, ox) + w + 4 - Math.max(x, ox);
+            const down = Math.min(y, oy) + tall + 4 - Math.max(y, oy);
+            if (across > 0 && down > 0) cost += OVERLAP + across * down * 0.5;
+          }
+          if (cost < least) {
+            least = cost;
+            best = [x, y];
+          }
         }
       }
     }
@@ -513,13 +662,18 @@ export class Notebook {
     const from = this.from;
     if (!from) {
       this.from = id;
-      this.say('Now click the card it belongs with, or press Esc.');
+      if (usingTouch()) this.selected = null;
+      const name = this.clue(id)?.title;
+      this.say(usingTouch() ? (name ? `"${name}" goes with? Tap the other card.` : 'Now tap the card it belongs with.') : 'Now click the card it belongs with, or press Esc.');
       return this.mark();
     }
     this.from = null;
     this.loose = null;
+    // One string at a time: on a phone the step by step line covers the other buttons.
+    if (usingTouch()) this.tying = false;
     if (from !== id) this.tie(from, id);
-    else this.say(LESSON);
+    else if (usingTouch()) this.sayNothing();
+    else this.say(this.lesson);
     this.mark();
     this.drawStrings();
   }
@@ -544,26 +698,48 @@ export class Notebook {
     else this.say('Tied. You are offline, so cut it and tie it again once you are back.', 'no');
   }
 
+  private hanging(from: Point, to: Point): string {
+    const sag = Math.min(34, Math.hypot(to[0] - from[0], to[1] - from[1]) * 0.09);
+    return `M${from} Q${(from[0] + to[0]) / 2},${(from[1] + to[1]) / 2 + sag} ${to}`;
+  }
+
   private drawStrings(): void {
     if (!this.cork) return;
-    const paths: SVGPathElement[] = [];
-    const string = (from: Point, to: Point, kind: string) => {
-      const sag = Math.min(34, Math.hypot(to[0] - from[0], to[1] - from[1]) * 0.09);
-      const d = `M${from} Q${(from[0] + to[0]) / 2},${(from[1] + to[1]) / 2 + sag} ${to}`;
-      for (const part of kind.startsWith('proven') ? [kind, `${kind} twist`] : [kind]) {
+    this.drawn = [];
+    const has = (id: string) => this.cards.has(id);
+    const lit = (...ids: string[]) => (this.selected && ids.includes(this.selected) ? ' lit' : '');
+    const string = (a: string, b: string, kind: string) => {
+      if (!has(a) || !has(b)) return;
+      const d = this.hanging(this.pin(a), this.pin(b));
+      const parts = kind.startsWith('proven') ? [...(usingTouch() ? ['shade'] : []), kind, `${kind} twist`] : [kind];
+      const paths = parts.map((part) => {
         const path = document.createElementNS(SVG, 'path');
         path.setAttribute('d', d);
         path.setAttribute('class', part);
-        paths.push(path);
-      }
+        return path;
+      });
+      this.drawn.push({ a, b, paths });
     };
-    const has = (id: string) => this.cards.has(id);
-    const lit = (...ids: string[]) => (this.selected && ids.includes(this.selected) ? ' lit' : '');
-    for (const [a, b] of this.board.links) if (has(a) && has(b)) string(this.pin(a), this.pin(b), `own${lit(a, b)}`);
-    for (const { a, b, insight } of this.team.threads) if (has(a) && has(b)) string(this.pin(a), this.pin(b), `proven${lit(a, b, insight)}`);
-    if (this.from && this.loose) string(this.pin(this.from), this.loose, 'loose');
-    this.strings.replaceChildren(...paths);
-    this.strings.classList.toggle('choosing', paths.some((p) => p.classList.contains('lit')));
+    for (const [a, b] of this.board.links) string(a, b, `own${lit(a, b)}`);
+    for (const { a, b, insight } of this.team.threads) string(a, b, `proven${lit(a, b, insight)}`);
+    this.strings.replaceChildren(...this.drawn.flatMap((s) => s.paths));
+    this.strings.classList.toggle('choosing', this.drawn.some((s) => s.paths.some((p) => p.classList.contains('lit'))));
+    this.pullLoose();
+  }
+
+  /** Redraws only the strings of a card that is on the move. */
+  private pull(id: string): void {
+    for (const { a, b, paths } of this.drawn) {
+      if (a !== id && b !== id) continue;
+      const d = this.hanging(this.pin(a), this.pin(b));
+      for (const path of paths) path.setAttribute('d', d);
+    }
+  }
+
+  private pullLoose(): void {
+    if (!this.from || !this.loose) return this.looseLine.remove();
+    this.looseLine.setAttribute('d', this.hanging(this.pin(this.from), this.loose));
+    if (!this.looseLine.isConnected) this.strings.append(this.looseLine);
   }
 
   /** Shows what is new, chosen, searched for, or waiting for the other end of a string. */
@@ -579,6 +755,7 @@ export class Notebook {
       card.classList.remove('target');
     }
     this.cork?.classList.toggle('tying', this.tying || !!this.from);
+    this.root?.classList.toggle('tying', this.tying || !!this.from);
     this.tieButton?.setAttribute('aria-pressed', String(this.tying));
     this.drawStrings();
   }
@@ -593,6 +770,7 @@ export class Notebook {
     this.side.replaceChildren(
       h('div', { className: 'desk-card' }, ...(clue ? this.clueView(clue) : note ? this.noteView(note) : this.blankView())),
       this.pockets(this.team.items),
+      h('button', { type: 'button', className: 'desk-close touch-only', onclick: () => this.showSheet('') }, 'Back to the board'),
     );
   }
 
@@ -604,6 +782,7 @@ export class Notebook {
         className: 'quiet',
         onclick: () => {
           this.letGo();
+          this.showSheet('');
           this.tieTo(id);
         },
       },
@@ -650,7 +829,8 @@ export class Notebook {
       h(
         'div',
         { className: 'blank' },
-        h('p', {}, 'Rest on a card to read it here. Click it to keep it here.'),
+        h('p', { className: 'mouse-only' }, 'Rest on a card to read it here. Click it to keep it here.'),
+        h('p', { className: 'touch-only' }, 'Tap a card to read it here. Hold it to move it.'),
         finds > 0 && h('p', {}, `${plural(finds, 'find')} and ${plural(found, 'conclusion')} so far.`),
       ),
     ];

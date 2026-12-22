@@ -398,7 +398,7 @@ export const ward: Story = {
       { do: [{ say: 'A dictation machine, with a cylinder on it. The motor will not turn without power.' }] },
     ],
     'filing-cabinet': twice('filing-cabinet', 'Folders for Ward Nine, A to Z. Every one is empty, and every one has been signed.', 'At the very back, a folder with this year on it. You do not take it out.'),
-    'white-coat': twice('white-coat', 'His second coat. The cuffs are stiff and yellow, and smell of lamp oil.', 'You did not leave the sleeves folded like that, across the chest.', { fx: 'chill' }),
+    'white-coat': twice('white-coat', 'His outdoor coat. The cuffs are stiff and yellow, and smell of lamp oil.', 'You did not leave the sleeves folded like that, across the chest.', { fx: 'chill' }),
     safe: [
       { if: { flags: ['open:safe'] }, do: [{ say: 'Empty now, except for a smell of matches.' }] },
       { do: [{ lock: 'safe' }] },
@@ -683,7 +683,7 @@ export const ward: Story = {
   ],
 
   derived: [
-    { if: { flags: tagFlags }, do: [{ clue: 'morgue' }, { fx: 'haunt' }, { flag: 'rounds' }] },
+    { if: { flags: tagFlags }, do: [{ take: 'morgue-key' }, { clue: 'morgue' }, { fx: 'haunt' }, { flag: 'rounds' }] },
     {
       if: { flags: ['laid:lowe', 'laid:marsh', 'laid:dunne'] },
       do: [{ take: 'belongings' }, { flag: 'laid:all' }, { fx: 'agnes' }, { announce: 'Three in their beds. Thank you. That is the right number.', who: 'Nurse Agnes' }],
@@ -810,7 +810,7 @@ export const ward: Story = {
         },
         {
           q: 'What was being hidden?',
-          options: ['A drug trial, paid for by the patient', 'A theft from the dispensary', 'An error in the accounts', 'An outbreak of fever'],
+          options: ['A drug trial, so much for every patient', 'A theft from the dispensary', 'An error in the accounts', 'An outbreak of fever'],
           accept: { 0: ['the-trial', 'agreement'] },
         },
         {
@@ -842,7 +842,7 @@ export const ward: Story = {
       title: 'Bed four',
       paragraphs: [
         'Behind you a buckle is drawn up to its last hole. He does not shout. He asks, pleasantly, whether you have an appointment.',
-        'Dr Silas Harrow was paid by the patient to try a draught nobody had licensed. Three died of it, and he wrote that they had been transferred. On the night before the inspector came he locked Agnes Moreau in the linen room, burned the records, and had the alarm held back a quarter of an hour. Thomas Bell died at her door, trying to open it. All of that is on the record now.',
+        'Dr Silas Harrow was paid so much a head to try a draught nobody had licensed. Three died of it, and he wrote that they had been transferred. On the night before the inspector came he locked Agnes Moreau in the linen room, burned the records, and had the alarm held back a quarter of an hour. Thomas Bell died at her door, trying to open it. All of that is on the record now.',
         'Edith, Walter and June went out ahead of you, across the grass, in no hurry. She had her hat on.',
         'In the cold air you count heads, and the number is right. You count again. Somebody has a paper band round the wrist: HARROW, S. Night round, every night. He is standing very still, and smiling, and waiting to be driven home.',
       ],
@@ -852,7 +852,7 @@ export const ward: Story = {
       title: 'Bed four',
       paragraphs: [
         'Behind you a buckle is drawn up to its last hole. He does not shout. He asks, pleasantly, whether you have an appointment.',
-        'Dr Silas Harrow was paid by the patient to try a draught nobody had licensed. Three died of it, and he wrote that they had been transferred. On the night before the inspector came he locked Agnes Moreau in the linen room, burned the records, and had the alarm held back a quarter of an hour. Thomas Bell died at her door, trying to open it.',
+        'Dr Silas Harrow was paid so much a head to try a draught nobody had licensed. Three died of it, and he wrote that they had been transferred. On the night before the inspector came he locked Agnes Moreau in the linen room, burned the records, and had the alarm held back a quarter of an hour. Thomas Bell died at her door, trying to open it.',
         'Through the smoke you see the other beds. Not all of them were given back what was theirs. They are still waiting to be told that they can go.',
         'In the cold air you count heads, and the number is right. You count again. One of you is wearing a hospital band, and does not remember putting it on.',
       ],
@@ -862,7 +862,7 @@ export const ward: Story = {
       title: 'Discharged',
       paragraphs: [
         'The bolt draws back onto an ordinary night. Behind you there is no fire. There is a ruin with ivy on it, and six iron bedsteads, and rain coming in.',
-        'In the spring the county prints an amendment. It is two pages long. Dr Silas Harrow, honours withdrawn, was paid by the patient to try a draught that killed three people. He called them transferred. He burned the records on the night before he would have been found out, and ordered the alarm to wait.',
+        'In the spring the county prints an amendment. It is two pages long. Dr Silas Harrow, honours withdrawn, was paid so much a head to try a draught that killed three people. He called them transferred. He burned the records on the night before he would have been found out, and ordered the alarm to wait.',
         'It has their names in it: Edith Lowe, with an E. Walter Marsh, signalman. June Dunne. Agnes Moreau, night sister, who kept a true register. Thomas Bell, who had one hand free, and used it to try to let her out.',
         'With the letter comes a small parcel, posted sixty years ago. A worn novel. Somebody has cut the pages of the last chapter for you.',
       ],
@@ -871,7 +871,7 @@ export const ward: Story = {
       title: 'Discharged',
       paragraphs: [
         'The bolt draws back onto an ordinary night. Behind you there is no fire. There is a ruin with ivy on it, and six iron bedsteads, and rain coming in.',
-        'In the spring the county prints an amendment. It is two pages long. Dr Silas Harrow, honours withdrawn, was paid by the patient to try a draught that killed three people. He called them transferred. He locked Agnes Moreau in with her register, burned the records, and ordered the alarm to wait. Thomas Bell had one hand free, and died trying to let her out.',
+        'In the spring the county prints an amendment. It is two pages long. Dr Silas Harrow, honours withdrawn, was paid so much a head to try a draught that killed three people. He called them transferred. He locked Agnes Moreau in with her register, burned the records, and ordered the alarm to wait. Thomas Bell had one hand free, and died trying to let her out.',
         'His name is on the record, and so are theirs. But somebody has written in the margin, in a neat hand: "Three beds still to be settled. A.M."',
         'There is a second letter in the post. It asks you to come on the fourteenth.',
       ],

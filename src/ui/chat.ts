@@ -8,7 +8,7 @@ const KEPT = 40;
 /** What the team says to each other: always open in the lobby, folded away in the room. */
 export class Chat {
   private log = h('div', { className: 'chat-log', role: 'log', 'aria-label': 'Chat' });
-  private input = h('input', { type: 'text', maxLength: 200, 'aria-label': 'Message to the team', placeholder: 'Say something to the team', autocomplete: 'off' });
+  private input = h('input', { type: 'text', maxLength: 200, 'aria-label': 'Message to the team', placeholder: 'Say something to the team', autocomplete: 'off', enterKeyHint: 'send' });
   private form: HTMLFormElement;
   readonly root: HTMLElement;
 
@@ -26,7 +26,8 @@ export class Chat {
         },
       },
       this.input,
-      h('button', { type: 'submit', className: 'quiet' }, 'Send'),
+      // Pressing the button must not take the focus: that would fold the chat away before the message is sent.
+      h('button', { type: 'submit', className: 'quiet', onmousedown: (e: Event) => e.preventDefault() }, 'Send'),
     );
     this.root = h('div', { className: `chat${folded ? ' folded' : ''}` }, this.log, this.form);
     if (folded) this.input.addEventListener('blur', () => this.close());

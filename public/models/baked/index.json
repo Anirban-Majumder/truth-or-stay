@@ -1,7 +1,7 @@
 {
   "circus": {
     "light": true,
-    "strength": 1.8933,
+    "strength": 3.1834,
     "lamps": [
       0,
       1,
@@ -15,7 +15,20 @@
     ],
     "key": true,
     "ambient": 0,
-    "hash": "e1c4d33e0aa2960d",
+    "hash": "b7b91fffe7c47733",
+    "quick": true
+  },
+  "ward": {
+    "light": true,
+    "strength": 0.4396,
+    "lamps": [
+      2,
+      3,
+      4
+    ],
+    "key": false,
+    "ambient": 0,
+    "hash": "077854295b146a71",
     "quick": true
   }
 }

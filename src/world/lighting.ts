@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
+import { uniform } from 'three/tsl';
 import type { Layout } from '../shared/layout.ts';
-import type { BakedInfo } from './baked.ts';
+import { SHADOW_LAYER, type BakedInfo } from './baked.ts';
 import { Bulbs, LampPool, sourceOf, type Source } from './lights.ts';
 import type { Settings } from './quality.ts';
 
@@ -17,10 +18,13 @@ export class Lighting {
   private all: THREE.Light[] = [];
   /** Those that still matter to surfaces with baked light. */
   readonly live: THREE.Light[] = [];
+  /** How much of the baked light is left while the lamps fail or burn low. */
+  readonly level = uniform(1);
   /** The player's own torch, then the two nearest others'. Empty at the circus. */
   readonly torches: THREE.SpotLight[] = [];
   private scene: THREE.Scene;
   private dark: boolean;
+  private baked = false;
   private lamps: { source: Source; showIf?: string; hideIf?: string }[] = [];
   private pools: LampPool[] = [];
   private bulbs: Bulbs;
@@ -50,6 +54,7 @@ export class Lighting {
     this.sky = this.dark ? new THREE.HemisphereLight(0x54788a, 0x0c100e, 0.7) : new THREE.HemisphereLight(0x9a7a90, 0x3a2414, 0.9);
     this.calmSky = { top: this.sky.color.clone(), ground: this.sky.groundColor.clone(), power: this.sky.intensity };
     this.all.push(this.sky);
+    this.baked = !!baked;
     if (baked) {
       this.skyBaked = this.sky.clone();
       this.live.push(this.skyBaked);
@@ -86,7 +91,7 @@ export class Lighting {
   }
 
   private pool(size: number, sources: Source[], everywhere: boolean): void {
-    const pool = new LampPool(size, sources);
+    const pool = new LampPool(size, sources, everywhere && this.baked);
     this.pools.push(pool);
     this.all.push(...pool.lights);
     if (everywhere) this.live.push(...pool.lights);
@@ -107,6 +112,7 @@ export class Lighting {
     light.shadow.bias = -0.002;
     light.shadow.normalBias = 0.02;
     light.shadow.camera.near = 0.15;
+    light.shadow.camera.layers.enable(SHADOW_LAYER);
   }
 
   setFlags(flags: ReadonlySet<string>, instant: boolean): void {
@@ -136,6 +142,7 @@ export class Lighting {
     const dim = failing * (1 - this.sunk * 0.82);
     for (const pool of this.pools) pool.update(seconds, eye, this.elapsed, dim, this.first);
     this.bulbs.update(dim);
+    this.level.value = (0.45 + 0.55 * failing) * (1 - this.sunk * 0.4);
     this.weather(seconds, failing);
     if (this.key) this.overhead(this.key, seconds, eye, failing);
     this.first = false;

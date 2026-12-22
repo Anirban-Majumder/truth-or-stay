@@ -1,0 +1,118 @@
+/* Front page, lobby, loading and ending on a phone. */
+
+[data-input='touch'] {
+  .screen { padding-inline: max(var(--left), calc((100% - 70rem) / 2)) max(var(--right), calc((100% - 70rem) / 2)); }
+  .slider input { height: 2.75rem; }
+
+  @media (max-height: 560px), (max-width: 640px) {
+    .screen { padding-block: calc(var(--top) + 0.3rem) calc(var(--bottom) + 0.4rem); }
+    .screen h1 { font-size: 2.1rem; }
+    .field input { width: 100%; }
+    .poster h2, .chart h2 { font-size: 1.95rem; line-height: 1.1; }
+    .poster { padding: 0.7rem 1rem; }
+    .poster .house { font-size: 1rem; }
+    .chart { padding: 1.4rem 1.2rem 0.8rem; border-width: 10px 8px 8px; }
+    .chart::before { top: -20px; height: 30px; width: 7rem; }
+    .chart h2 { margin: 0.4rem 0 0.2rem; }
+    .chart dl { margin: 0.5rem 0 0.7rem; }
+    .chart dt, .chart dd { padding: 0.15rem 0 0; }
+    .front > .error { margin: 0; }
+    .wait p { padding-inline: 1rem; }
+
+    .pass { padding: 0.7rem 1.6rem; }
+    .pass .code { font-size: 2.6rem; }
+    .pass button { white-space: nowrap; }
+    body[data-story='ward'] .pass { border-radius: 1.6rem; }
+    .roster { gap: 0.3rem 1.2rem; font-size: 1.05rem; }
+    .synopsis { font-size: 1.08rem; line-height: 1.42; }
+
+    .ending { gap: 0.8rem 1.6rem; justify-content: start; }
+    .tale { gap: 0.8rem; align-content: start; }
+    .tale p { font-size: 1.12rem; line-height: 1.45; }
+    .deeds li { line-height: 1.25; }
+    .skip { right: var(--right); bottom: var(--bottom); font-size: 1rem; }
+  }
+
+  @media (max-height: 560px) and (min-width: 641px) {
+    .front { gap: 1rem; padding-bottom: var(--bottom); }
+    .front header { flex-wrap: nowrap; align-items: end; gap: 1rem; }
+    .front h1 { font-size: 1.9rem; line-height: 1; padding-bottom: 0.3rem; }
+    .front h1 span { display: block; }
+    .lede { display: none; }
+    .join { flex: 0 1 32rem; }
+    .join .field { flex: 1 1 9rem; }
+    .join .field.short { flex: 0 0 7rem; }
+    .join button { flex: none; }
+    .rooms { grid-template-columns: 1fr 1fr; align-items: stretch; gap: 1.4rem; padding-bottom: 0; }
+    .rooms > article { display: flex; flex-direction: column; }
+    .rooms > article > button { align-self: center; margin-top: auto; }
+    .chart > button { align-self: start !important; }
+    .poster svg { flex: 1 1 3.2rem; height: 3.2rem; min-height: 3.2rem; margin: 0.3rem auto; }
+    .poster .pitch { margin-bottom: 0.35rem; line-height: 1.32; }
+    .chart .pitch { font-size: 0.98rem; line-height: 1.32; }
+    .terms { margin-bottom: 0.5rem; gap: 0 1.1rem; }
+    .poster button { margin-bottom: 0.2rem; }
+    /* The form's three rows become one line, so that both doors show without scrolling. */
+    .chart .house { padding-bottom: 0.1rem; font-size: 1rem; line-height: 1.3; }
+    .chart dl { display: flex; flex-wrap: wrap; gap: 0 1.1rem; margin: 0.4rem 0 0.6rem; font-size: 0.98rem; line-height: 1.3; }
+    .chart dt { display: none; }
+    .chart dd { border: 0; padding: 0; }
+
+    /* Two columns that scroll by themselves. What starts the game never scrolls away. */
+    .lobby { grid-template-columns: 1.1fr 1fr; grid-template-rows: minmax(0, 1fr); gap: 0 1.6rem; align-items: stretch; overflow: hidden; }
+    .about-room { display: flex; flex-direction: column; min-height: 0; }
+    .lobby h1 { font-size: 1.9rem; }
+    .lobby .synopsis { flex: 1; min-height: 0; margin: 0.5rem 0; overflow: auto; }
+    .lobby .actions { flex-wrap: nowrap; }
+    .lobby .actions p { line-height: 1.25; }
+    .gathering { display: flex; flex-direction: column; gap: 0.6rem; min-height: 0; }
+    .pass { grid-template-columns: 1fr auto; justify-items: start; align-items: center; column-gap: 0.8rem; flex: none; }
+    .pass { padding: 0.6rem 1.5rem; column-gap: 0.4rem; }
+    .pass p:first-child { grid-column: 1 / -1; font-size: 0.95rem; line-height: 1.2; }
+    .pass .code { font-size: 1.9rem; }
+    .pass button { padding-inline: 0.8rem; }
+    .lobby .chat { flex: 1; min-height: 0; }
+    .lobby .chat-log { flex: 1; height: auto; min-height: 0; }
+    &[data-keyboard] .lobby :is(.pass, .roster) { display: none; }
+
+    .ending { display: grid; grid-template-columns: 1.7fr 1fr; align-content: start; padding-inline: calc(var(--left) + 0.6rem) var(--right); }
+    .ending h1 { grid-column: 1 / -1; }
+    .ending footer { position: sticky; top: 0; align-self: start; gap: 0.7rem; padding: 0 0 0 1.2rem; border: 0; border-left: 1px solid var(--line); }
+    .ending footer .big { order: -1; }
+    .ending footer p { line-height: 1.3; }
+  }
+
+  @media (max-height: 380px) and (min-width: 641px) {
+    .rooms .house, .terms span:last-child { display: none; }
+    .front h1 { font-size: 1.7rem; }
+    .rooms { gap: 1rem; }
+  }
+
+  /* Upright: an invite link is mostly opened this way. */
+  @media (max-width: 640px) {
+    .front { gap: 1.4rem; background: linear-gradient(rgb(8 8 9 / 0.25), rgb(8 8 9 / 0.8)), repeating-linear-gradient(90deg, #571513 0 38px, #2a0c0d 38px 76px); }
+    .front::before { display: none; }
+    .front header { flex: none; flex-direction: column; align-items: stretch; }
+    .front h1 { font-size: 2.5rem; }
+    .lede { font-size: 1.08rem; }
+    .join { display: grid; grid-template-columns: 1fr 8rem; }
+    .join button { grid-column: 1 / -1; min-height: 3.1rem; font-size: 1.15rem; }
+    .invited .join { padding: 0.9rem; background: rgb(0 0 0 / 0.45); border: 1px solid var(--marigold); }
+    .rooms { flex: none; gap: 2.2rem; padding-bottom: 1rem; }
+    .poster svg { height: 8rem; }
+    .poster button, .chart > button { min-height: 3rem; }
+
+    .lobby { display: flex; flex-direction: column; align-items: stretch; gap: 1.1rem; padding-bottom: 0; }
+    .about-room, .gathering { display: contents; }
+    .pass { order: 1; padding-block: 1rem; }
+    .roster { order: 2; }
+    .lobby .chat { order: 3; }
+    .lobby .chat-log { height: 7rem; }
+    .lobby .synopsis { order: 4; margin: 0; }
+    .lobby .actions { position: sticky; bottom: 0; order: 5; margin: auto calc(-1 * var(--right)) 0 calc(-1 * var(--left)); padding: 0.7rem var(--right) var(--bottom) var(--left); background: var(--night); border-top: 1px solid var(--line); }
+    .lobby .actions .big { flex: 1; }
+    .lobby .actions p { flex: 1 1 10rem; }
+    .lobby .chat { scroll-margin-bottom: 1rem; }
+    &[data-keyboard] .lobby .actions { display: none; }
+  }
+}

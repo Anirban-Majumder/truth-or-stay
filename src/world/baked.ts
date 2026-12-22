@@ -1,5 +1,5 @@
 import * as THREE from 'three/webgpu';
-import { lights } from 'three/tsl';
+import { float, lights, normalWorld, normalWorldGeometry, texture, uv, vec3 } from 'three/tsl';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
 import type { StoryId } from '../shared/protocol.ts';
 import { boxUV, namedMaterial } from './materials.ts';
@@ -50,8 +50,8 @@ export async function loadBaked(id: StoryId): Promise<Baked | null> {
   }
 }
 
-/** Dresses the merged room in its materials and its light. `live` are the lights that still fall on it. */
-export function bakedMeshes(id: StoryId, { info, scene, map }: Baked, live: THREE.Light[]): THREE.Object3D[] {
+/** Dresses the merged room in its materials and its light. `live` are the lights that still fall on it, `level` dims the rest. */
+export function bakedMeshes(id: StoryId, { info, scene, map }: Baked, live: THREE.Light[], level: THREE.UniformNode<'float', number>): THREE.Object3D[] {
   if (map) {
     // The second UV set, laid out the way glTF does it: from the top.
     map.channel = 1;
@@ -78,19 +78,39 @@ export function bakedMeshes(id: StoryId, { info, scene, map }: Baked, live: THRE
       const copy = (source as THREE.MeshStandardNodeMaterial).isNodeMaterial
         ? (source as THREE.MeshStandardNodeMaterial).clone()
         : new THREE.MeshStandardNodeMaterial().copy(source as THREE.MeshStandardNodeMaterial);
-      if (map && 'lightMap' in copy) {
-        copy.lightMap = map;
+      if (map) {
         // Irradiance is divided by pi on its way to the eye.
-        copy.lightMapIntensity = Math.PI * (info.strength ?? 1);
+        let light = texture(map, uv(1)).rgb.mul(level).mul(Math.PI * (info.strength ?? 1));
+        // The texture knows nothing of the bumps, so they are shaded as if most light came slanting from above.
+        if (copy.normalNode) light = light.mul(float(1).add(normalWorld.sub(normalWorldGeometry).dot(vec3(0.75, 0.35, 0.55)).mul(1.3)).max(0.2));
+        copy.lightMapNode = light as never;
       }
       copy.lightsNode = lighting as never;
       made.set(source, (material = copy));
     }
     mesh.material = material;
     mesh.receiveShadow = true;
-    // The torch in the ward throws the shadows of everything. In the tent they are in the texture.
-    mesh.castShadow = id === 'ward';
+    mesh.castShadow = false;
     meshes.push(mesh);
   });
-  return mergeStatic(meshes);
+  const merged = mergeStatic(meshes);
+  // The torch in the ward throws the shadows of everything. In the tent they are in the texture.
+  return id === 'ward' ? [...merged, ...shadowsOf(merged)] : merged;
+}
+
+/** Only the lights with shadows see this layer. */
+export const SHADOW_LAYER = 1;
+
+/** The same shapes without their materials, so that a shadow takes a few draws instead of one for every material. */
+function shadowsOf(merged: THREE.Object3D[]): THREE.Object3D[] {
+  const material = new THREE.MeshBasicNodeMaterial();
+  const bare = merged.filter((node): node is THREE.Mesh => (node as THREE.Mesh).isMesh).map((mesh) => {
+    const geometry = new THREE.BufferGeometry().setAttribute('position', mesh.geometry.getAttribute('position')).setIndex(mesh.geometry.getIndex());
+    const copy = new THREE.Mesh(geometry, material);
+    copy.castShadow = true;
+    return copy;
+  });
+  const shapes = mergeStatic(bare);
+  for (const shape of shapes) shape.layers.set(SHADOW_LAYER);
+  return shapes;
 }

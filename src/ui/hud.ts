@@ -1,5 +1,7 @@
 import { sfx } from '../audio.ts';
 import type { Item, PlayerInfo, StoryId } from '../shared/protocol.ts';
+import { Thumbs, type Drive } from '../thumbs.ts';
+import { how, onInputChange, usingTouch } from '../touch.ts';
 import type { Pointed } from '../world/world.ts';
 import { Chat, type Line } from './chat.ts';
 import { dot, h } from './dom.ts';
@@ -10,6 +12,13 @@ const HINTS: Record<Hint, [keys: string[], text: string]> = {
   use: [['E'], 'when something has a name, to touch, open or talk'],
   board: [['N'], 'to see what the team has found'],
 };
+
+const THUMB_HINTS: Record<Hint, string> = {
+  move: 'Left thumb to walk, right thumb to look',
+  use: 'Tap a thing to touch, open or talk',
+  board: 'Tap Board to see what the team has found',
+};
+const TOO_LOW = 'Too high from here. Climb on something.';
 
 /** What stays on screen while you play. */
 export class Hud {
@@ -38,11 +47,16 @@ export class Hud {
   private ticking = 0;
   private deadline = 0;
   private lastSecond = -1;
+  private target: Pointed | null = null;
+  private stopListening: () => void;
+  readonly thumbs: Thumbs;
   readonly chat: Chat;
   readonly root: HTMLElement;
 
-  constructor(code: string, story: StoryId, history: Line[], actions: { notebook(): void; menu(): void; chat(): void; say(text: string): void }) {
+  constructor(code: string, story: StoryId, history: Line[], actions: { notebook(): void; menu(): void; chat(): void; say(text: string): void; point?(): void }, drive?: Drive) {
     this.chat = new Chat(actions.say, history, true);
+    const { notebook, menu, chat, point = () => {} } = actions;
+    this.thumbs = new Thumbs(story, { notebook, menu, chat, point }, drive);
     const key = (letter: string, label: string, onclick: () => void, extra?: HTMLElement) =>
       h('button', { type: 'button', tabIndex: -1, onclick }, h('kbd', {}, letter), label, extra);
     this.root = h(
@@ -65,12 +79,27 @@ export class Hud {
         key('M', 'Menu', actions.menu),
         key('N', 'Board', actions.notebook, this.badge),
       ),
+      this.thumbs.root,
       this.blackout,
+      h(
+        'div',
+        { className: 'turn', role: 'alert' },
+        h('i', { 'aria-hidden': 'true' }),
+        h('strong', {}, `Turn your ${Math.min(screen.width, screen.height) < 600 ? 'phone' : 'tablet'}`),
+        h('p', {}, 'This room only fits sideways. Your seat is safe, but the clock is still running.'),
+      ),
     );
+    this.stopListening = onInputChange(() => {
+      this.point(this.target);
+      this.showHint();
+      this.drawPatrol();
+    });
     this.ticking = window.setInterval(() => this.tick(), 200);
   }
 
   dispose(): void {
+    this.stopListening();
+    this.thumbs.dispose();
     clearInterval(this.ticking);
     clearTimeout(this.speakTimer);
     clearTimeout(this.captionTimer);
@@ -122,13 +151,22 @@ export class Hud {
   // Under the crosshair
 
   point(target: Pointed | null): void {
+    this.target = target;
+    this.thumbs.point(target);
     this.crosshair.className = `crosshair ${target ? (target.reach === 'ok' ? 'on' : 'off') : ''}`;
     if (!target) return this.prompt.replaceChildren();
     const name = h('strong', {}, target.label);
-    if (target.reach === 'ok') this.prompt.replaceChildren(h('kbd', {}, 'E'), name);
-    else if (target.reach === 'stand') this.prompt.replaceChildren(name, h('span', {}, h('kbd', {}, 'C'), 'Hold to crouch'));
-    else if (target.reach === 'low') this.prompt.replaceChildren(name, h('span', {}, 'Too high from here. Climb on something.'));
+    // On touch the Use button says it.
+    if (target.reach === 'ok' && usingTouch()) this.prompt.replaceChildren();
+    else if (target.reach === 'ok') this.prompt.replaceChildren(h('kbd', {}, 'E'), name);
+    else if (target.reach === 'stand') this.prompt.replaceChildren(name, h('span', {}, ...(usingTouch() ? [how('crouch')] : [h('kbd', {}, 'C'), 'Hold to crouch'])));
+    else if (target.reach === 'low') this.prompt.replaceChildren(name, h('span', {}, TOO_LOW));
     else this.prompt.replaceChildren(name, h('span', {}, 'Step closer'));
+  }
+
+  /** Says why a thing that was tapped does nothing. */
+  missed(target: Pointed): void {
+    this.caption(`${target.label}: ${{ stand: 'crouch first', low: 'too high from here, climb on something', far: 'step closer', ok: '' }[target.reach]}.`);
   }
 
   /** `free`: the mouse is loose, so say how to get back to looking around. `covered`: a panel is open. */
@@ -175,6 +213,7 @@ export class Hud {
   }
 
   unread(count: number): void {
+    this.thumbs.unread(count);
     this.badge.textContent = count ? String(count) : '';
     this.badge.setAttribute('aria-label', count ? `${count} unread` : '');
   }
@@ -198,7 +237,8 @@ export class Hud {
 
   private showHint(): void {
     const next = this.hints[0];
-    this.hintLine.replaceChildren(...(next ? [...HINTS[next][0].map((k) => h('kbd', {}, k)), HINTS[next][1]] : []));
+    if (next && usingTouch()) this.hintLine.replaceChildren(THUMB_HINTS[next]);
+    else this.hintLine.replaceChildren(...(next ? [...HINTS[next][0].map((k) => h('kbd', {}, k)), HINTS[next][1]] : []));
   }
 
   // The round
@@ -219,9 +259,11 @@ export class Hud {
     this.root.dataset.round = out ? (this.crouched ? 'low' : 'seen') : '';
     this.patrolNote.hidden = !out;
     if (!out) return;
+    const covered = this.covered ? 'Close this and ' : '';
+    const ask = usingTouch() ? [`You are standing. ${covered ? `${covered}tap` : 'Tap'} Crouch.`] : [`You are standing. ${covered ? `${covered}hold` : 'Hold'} `, h('kbd', {}, 'C'), ' to crouch.'];
     this.patrolNote.replaceChildren(
       h('strong', {}, this.round === 'bell' ? 'He is coming. Get down.' : 'He is walking the ward.'),
-      this.crouched ? h('span', {}, 'You are crouched. Stay low until he is gone.') : h('span', {}, `You are standing. ${this.covered ? 'Close this and hold' : 'Hold'} `, h('kbd', {}, 'C'), ' to crouch.'),
+      this.crouched ? h('span', {}, 'You are crouched. Stay low until he is gone.') : h('span', {}, ...ask),
     );
   }
 

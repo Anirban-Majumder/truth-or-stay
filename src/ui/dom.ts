@@ -1,3 +1,5 @@
+import { usingTouch } from '../touch.ts';
+
 type Child = Node | string | false | null | undefined;
 type Props = Record<string, unknown>;
 
@@ -29,6 +31,8 @@ export const dot = (seat: number): HTMLElement => h('i', { className: 'dot', sty
 export const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 
 export function copy(text: string, button: HTMLButtonElement): void {
+  // A phone passes a link on to a chat, not to a clipboard.
+  if (usingTouch() && navigator.share) return void navigator.share({ title: 'Mystery Rooms', url: text }).catch(() => {});
   const said = button.textContent;
   const byHand = () => void prompt('Copy this link', text);
   // Without HTTPS there is no clipboard, so show the text to copy by hand.

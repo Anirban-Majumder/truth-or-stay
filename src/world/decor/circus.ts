@@ -73,7 +73,13 @@ function backstage(): THREE.Object3D[] {
   for (const { at, bulb } of circus.lamps) {
     if (bulb && at[2] > -6 && at[1] > 2) pendant(kit, at, tentHeight(tent, at[0], at[2]), 0.17, [0x7a1f1a, 0.4], [0xe9d9ae, 0.6]);
   }
-  return [...kit.meshes(), lights, ...laces.meshes({ hideIf: 'open:exit' })];
+  // Madame Zora's skirts and a shawl over the back of her seat. From the side nobody may see what she sits on.
+  const skirts = new Kit();
+  skirts.add(new THREE.CylinderGeometry(0.27, 0.46, 0.6, 18, 3, true).scale(1, 1, 1.12).translate(-4.6, 0.3, 4.68), [0x3a1457, 0.95]);
+  skirts.add(new THREE.CylinderGeometry(0.462, 0.47, 0.05, 18, 1, true).scale(1, 1, 1.12).translate(-4.6, 0.03, 4.68), [0xb8862b, 0.5, 0.4]);
+  skirts.add(new THREE.SphereGeometry(0.29, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.28, 1.12).translate(-4.6, 0.6, 4.68), [0x3a1457, 0.95]);
+  skirts.box([-4.6, 0.55, 5.06], [0.62, 1.1, 0.07], [0x24103a, 0.95], [-0.06, 0, 0]);
+  return [...kit.meshes(), lights, ...laces.meshes({ hideIf: 'open:exit' }), ...skirts.meshes({ hideIf: 'zora-unveiled' })];
 }
 
 function straw(kit: Kit, roll: ReturnType<typeof dice>, x: number, z: number, wide: number, deep: number, count: number): void {

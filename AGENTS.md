@@ -16,6 +16,7 @@ agree on changes to them before building, and keep the design file in step.
 | `bun run bake [circus\|ward]` | Renders a room's light into `public/models/baked`. Run it after changing a layout or a model |
 | `bun test` | Rules, both stories solved start to finish, reachability of every spot |
 | `bun run playtest [circus\|ward]` | Two real browsers play a room through |
+| `bun run golive` | Builds and puts the game live for players (see below) |
 | `bun run check` | Tests, type check, production build and a screenshot. Run it before every commit |
 
 Add packages with `bun add`. System tools (Blender, Chromium) come from pacman.
@@ -60,8 +61,14 @@ after every model change open its preview. Look for a black screen, washed-out l
   Keep raw downloads out of the repository, in `/mnt/data0/mysteryrooms-assets`.
 - Blender previews use Cycles on the CPU. EEVEE needs a GPU.
 
+## The live game
+
+Players use a separate copy in `~/.local/share/mysteryrooms/live`, run by the systemd user service `mysteryrooms` on port 5173.
+Tailscale Funnel makes it public on port 8443 (`tailscale funnel --https=8443 off` ends that). Never point Funnel at port 443:
+other private apps answer there. This machine has 7 GB of RAM: run one Chromium or Blender at a time.
+
 ## Let the user try it
 
-Start `bun run dev`, then `tailscale serve --bg --https=5173 http://127.0.0.1:5173`. The game is then at
+While the live service holds port 5173, stop it first. Start `bun run dev`, then `tailscale serve --bg --https=5173 http://127.0.0.1:5173`. The game is then at
 `https://<this machine's tailnet name>:5173`, for the user's own devices only.
 Turn it off with `tailscale serve --https=5173 off`.

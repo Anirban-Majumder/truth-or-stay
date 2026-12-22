@@ -59,8 +59,12 @@ CLEAR = {"bulb", "glass", "lantern-glass", "crystal", "ember", "lamp-green", "sh
 # Per room: light from above and below in corners and all (three.js colours would be divided by pi), how far away
 # something still darkens a corner, and the sky seen where there is no roof.
 MOOD = {
-    "circus": {"sky": (0.05, 0.034, 0.05), "ground": (0.02, 0.01, 0.006), "reach": 1.1, "world": (0.022, 0.024, 0.05)},
-    "ward": {"sky": (0.011, 0.021, 0.029), "ground": (0.003, 0.0045, 0.0045), "reach": 1.2, "world": (0.012, 0.02, 0.032)},
+    # The big top and the yard are cold and dim. Backstage and the caravan, between z = -6.2 and 6.2, are warm.
+    "circus": {
+        "sky": (0.024, 0.029, 0.058), "ground": (0.02, 0.016, 0.018), "reach": 1.1, "world": (0.022, 0.026, 0.055),
+        "inside": {"half": 6.2, "sky": (0.1, 0.066, 0.046), "ground": (0.05, 0.03, 0.017), "lamps": 1.35},
+    },
+    "ward": {"sky": (0.015, 0.028, 0.038), "ground": (0.004, 0.006, 0.006), "reach": 1.2, "world": (0.012, 0.02, 0.032)},
 }[ROOM["id"]]
 
 
@@ -551,52 +555,31 @@ def circus_extras():
     rim = [(10.4 * math.cos(a), 4.15, 9.2 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 48, endpoint=False)]
     blocker("roof", [(0, 6.75, 0), *rim], [(0, i + 1, (i + 1) % 48 + 1) for i in range(48)], (0.32, 0.17, 0.12))
     # The game's light fades with distance to the 1.4; this one with its square, so it starts out stronger.
-    return [spot((0.6, 5.5, 0.4), (0, 0, 0), linear(0xFFD3A0), 150, 1.15, 0.6, 0.3)]
+    return [
+        spot((0.6, 5.5, 0.4), (0, 0, 0), linear(0xFFD3A0), 200, 1.15, 0.6, 0.3),
+        # Lamplight from backstage, falling through the doorway onto the sand. Nobody is there before the curtain is up.
+        panel((0, 1.4, -6.45), (0, -0.35, -1), (1.8, 2.3), (1.0, 0.6, 0.28), 22),
+    ]
 
 
 def ward_extras():
-    """The ceiling of src/world/decor.ts, and the moon through its barred windows."""
+    """The ceiling and the cold glow of the barred windows in src/world/decor/ward.ts, which also draws the moon on the floor."""
     blocker("ceiling", [(-8.2, 3.4, -8.2), (9.2, 3.4, -8.2), (9.2, 3.4, 8.2), (-8.2, 3.4, 8.2)], [(0, 1, 2, 3)], (0.012, 0.015, 0.013))
-    lights = []
-    frames = bpy.data.collections.new("frames")
-    bpy.context.scene.collection.children.link(frames)
-    shell = {"ceiling"}
-    for x, z, power in ((-5, -2.5, 1.0), (5, 0.5, 1.0), (-5, 3.5, 0.45), (5, 3.5, 0.45)):
-        side = math.copysign(1, x)
-        moon = (x + side * 7, 9.2, z + 2.2)
-        light = spot(moon, (x, 2.45, z), (0.42, 0.68, 1.0), 210 * power, math.radians(6.5), 0.1, 0.1)
-        # The walls are in the way of the moon, so only a mask with a window in it and the furniture stop its light.
-        mask = window_mask(x, z)
-        only = bpy.data.collections.new("moonlit")
-        only.objects.link(mask)
-        for obj in bpy.context.scene.objects:
-            if obj.type == "MESH" and obj.name.startswith("caster") or obj.name == "furniture":
-                only.objects.link(obj)
-        light.light_linking.blocker_collection = only
-        # The glow of the pane itself.
-        glow = bpy.data.lights.new("pane", "AREA")
-        glow.shape, glow.size, glow.size_y = "RECTANGLE", 1.2, 0.8
-        glow.color, glow.energy = (0.3, 0.55, 0.85), 2.6 * power
-        pane = bpy.data.objects.new("pane", glow)
-        pane.location = to_blender((x - side * 0.08, 2.45, z)).tolist()
-        pane.rotation_euler = Vector(to_blender((-side, -0.5, 0))).to_track_quat("-Z", "Y").to_euler()
-        bpy.context.scene.collection.objects.link(pane)
-        lights += [light, pane]
-    return lights
+    return [
+        panel((x - math.copysign(0.08, x), 2.45, z), (-x, -4.5, 0), (1.2, 0.8), (0.3, 0.55, 0.85), 8)
+        for x, z in ((-5, -2.5), (5, 0.5))
+    ]
 
 
-def window_mask(x, z):
-    """A wall with a hole of 1.2 by 0.8 m and five bars across it."""
-    holes = [z - 0.6 + 1.2 * i / 6 for i in range(7)]
-    sheets = [(z - 5, z - 0.6, 0, 6), (z + 0.6, z + 5, 0, 6), (z - 0.6, z + 0.6, 0, 2.05), (z - 0.6, z + 0.6, 2.85, 6)]
-    sheets += [(h - 0.022, h + 0.022, 2.0, 2.9) for h in holes[1:-1]] + [(z - 0.6, z + 0.6, 2.435, 2.465)]
-    vertices, faces = [], []
-    for z0, z1, y0, y1 in sheets:
-        faces.append([len(vertices) + i for i in range(4)])
-        vertices += [(x, y0, z0), (x, y0, z1), (x, y1, z1), (x, y1, z0)]
-    mask = blocker("mask", vertices, faces, (0, 0, 0))
-    mask.visible_diffuse = mask.visible_camera = mask.visible_glossy = False
-    return mask
+def panel(at, way, size, colour, watts):
+    data = bpy.data.lights.new("panel", "AREA")
+    data.shape, data.size, data.size_y = "RECTANGLE", *size
+    data.color, data.energy = colour, watts
+    obj = bpy.data.objects.new("panel", data)
+    obj.location = to_blender(at).tolist()
+    obj.rotation_euler = Vector(to_blender(way)).to_track_quat("-Z", "Y").to_euler()
+    bpy.context.scene.collection.objects.link(obj)
+    return obj
 
 
 def set_world(colour):
@@ -607,7 +590,7 @@ def set_world(colour):
     world.node_tree.nodes["Background"].inputs["Color"].default_value = (*colour, 1)
 
 
-def fill_shader(mat, target):
+def fill_shader(mat):
     """Turns a material into its own ambient light, for the fill render."""
     tree = mat.node_tree
     shade = tree.nodes.new("ShaderNodeAmbientOcclusion")
@@ -619,8 +602,27 @@ def fill_shader(mat, target):
     up.inputs["From Min"].default_value = -1
     mix = tree.nodes.new("ShaderNodeMix")
     mix.data_type = "RGBA"
-    mix.inputs["A"].default_value = mix.inputs[6].default_value = (*MOOD["ground"], 1)
+    mix.inputs[6].default_value = (*MOOD["ground"], 1)
     mix.inputs[7].default_value = (*MOOD["sky"], 1)
+    inside = MOOD.get("inside")
+    colour = mix
+    if inside:
+        warm = tree.nodes.new("ShaderNodeMix")
+        warm.data_type = "RGBA"
+        warm.inputs[6].default_value = (*inside["ground"], 1)
+        warm.inputs[7].default_value = (*inside["sky"], 1)
+        where = tree.nodes.new("ShaderNodeSeparateXYZ")
+        middle = tree.nodes.new("ShaderNodeMath")
+        middle.operation = "COMPARE"
+        middle.inputs[1].default_value, middle.inputs[2].default_value = 0, inside["half"]
+        colour = tree.nodes.new("ShaderNodeMix")
+        colour.data_type = "RGBA"
+        tree.links.new(normal.outputs["Position"], where.inputs[0])
+        tree.links.new(where.outputs["Y"], middle.inputs[0])
+        tree.links.new(middle.outputs[0], colour.inputs[0])
+        tree.links.new(up.outputs[0], warm.inputs[0])
+        tree.links.new(mix.outputs[2], colour.inputs[6])
+        tree.links.new(warm.outputs[2], colour.inputs[7])
     emit = tree.nodes.new("ShaderNodeEmission")
     curve = tree.nodes.new("ShaderNodeMath")
     curve.operation = "POWER"
@@ -629,29 +631,27 @@ def fill_shader(mat, target):
     link(normal.outputs["Normal"], split.inputs[0])
     link(split.outputs["Z"], up.inputs[0])
     link(up.outputs[0], mix.inputs[0])
-    link(mix.outputs[2], emit.inputs["Color"])
+    link(colour.outputs[2], emit.inputs["Color"])
     link(shade.outputs["AO"], curve.inputs[0])
     link(curve.outputs[0], emit.inputs["Strength"])
     link(emit.outputs[0], tree.nodes["Material Output"].inputs["Surface"])
 
 
-def bake(objects, kind, samples):
+def bake(obj, kind, samples):
     image = bpy.data.images.new(kind, SIZE, SIZE, float_buffer=True, alpha=False)
     image.colorspace_settings.name = "Non-Color"
-    for obj in objects:
-        for mat in obj.data.materials:
-            node = mat.node_tree.nodes.get("target") or mat.node_tree.nodes.new("ShaderNodeTexImage")
-            node.name = "target"
-            node.image = image
-            mat.node_tree.nodes.active = node
+    for mat in obj.data.materials:
+        node = mat.node_tree.nodes.get("target") or mat.node_tree.nodes.new("ShaderNodeTexImage")
+        node.name = "target"
+        node.image = image
+        mat.node_tree.nodes.active = node
     scene = bpy.context.scene
     scene.cycles.samples = samples
     bpy.ops.object.select_all(action="DESELECT")
     options = {"lamps": ("DIFFUSE", {"DIRECT", "INDIRECT"}), "bounce": ("DIFFUSE", {"INDIRECT"}), "fill": ("EMIT", set())}
     what, passes = options[kind]
-    for i, obj in enumerate(objects):
-        obj.select_set(True)
-    bpy.context.view_layer.objects.active = objects[0]
+    obj.select_set(True)
+    bpy.context.view_layer.objects.active = obj
     bpy.ops.object.bake(type=what, pass_filter=passes, margin=12, margin_type="EXTEND", use_clear=True, target="IMAGE_TEXTURES")
     pixels = np.empty(SIZE * SIZE * 4, np.float32)
     image.pixels.foreach_get(pixels)
@@ -841,19 +841,15 @@ def main():
 
     # The same triangles in Blender.
     materials = [shader(m["name"], albedo_of(m), m["name"] in CLEAR) for m in MATERIALS]
-    objects = []
-    for name, which in (("shell", room["box"]), ("furniture", ~room["box"])):
-        part = {k: v[which] for k, v in room.items()}
-        obj = add_mesh(name, part, materials)
-        layer = obj.data.uv_layers.new(name="light")
-        flat = part["light"].reshape(-1, 2).astype(np.float32).copy()
-        flat[:, 1] = 1 - flat[:, 1]
-        layer.uv.foreach_set("vector", flat.ravel())
-        objects.append(obj)
+    # One object: with two, the margin round the islands of the second would paint over those of the first.
+    whole = add_mesh("room", room, materials)
+    flat = room["light"].reshape(-1, 2).astype(np.float32).copy()
+    flat[:, 1] = 1 - flat[:, 1]
+    whole.data.uv_layers.new(name="light").uv.foreach_set("vector", flat.ravel())
     # Faces nobody sees still have to stop the light.
     hidden = add_mesh("hidden", join(rejected), [shader(f"hidden {i}", albedo_of(m)) for i, m in enumerate(MATERIALS)])
     hidden.visible_camera = False
-    moving = [box_piece(b) for b in ROOM["movingBoxes"]] + [placed(read_glb(p["model"]), p["at"], p["rot"]) for p in ROOM["movingProps"]]
+    moving = [placed(read_glb(p["model"]), p["at"], p["rot"]) for p in ROOM["movingProps"]]
     if moving:
         keep = ("pos", "normal", "mat")
         moving = join([{k: p[k] for k in keep} for p in moving])
@@ -875,7 +871,10 @@ def main():
     for item in ROOM["lamps"]:
         if not item["always"]:
             continue
-        lit = lamp(item["at"], linear(item["color"]), item["intensity"])
+        inside = MOOD.get("inside")
+        boost = inside["lamps"] if inside and abs(item["at"][2]) < inside["half"] and not item["flicker"] else 1
+        # The game's lamps fade with distance to the 1.5, so they reach further than real ones.
+        lit = lamp(item["at"], linear(item["color"]), item["intensity"] * boost * 1.3)
         (flickering if item["flicker"] else steady).append(lit)
         if not item["flicker"]:
             baked.append(item["index"])
@@ -888,18 +887,18 @@ def main():
     set_world(MOOD["world"])
     for obj in flickering:
         obj.hide_render = True
-    light = bake(objects, "lamps", SAMPLES["lamps"])
+    light = bake(whole, "lamps", SAMPLES["lamps"])
     if flickering:
         set_world((0, 0, 0))
         for obj in steady:
             obj.hide_render = True
         for obj in flickering:
             obj.hide_render = False
-        light += bake(objects, "bounce", SAMPLES["bounce"])
+        light += bake(whole, "bounce", SAMPLES["bounce"])
     set_world((0, 0, 0))
     for mat in materials:
-        fill_shader(mat, None)
-    light += bake(objects, "fill", SAMPLES["fill"])
+        fill_shader(mat)
+    light += bake(whole, "fill", SAMPLES["fill"])
 
     strength = write_light(OUT / f"{ROOM['id']}-light.webp", light)
     entry = {"light": True, "strength": strength, "lamps": baked, "key": ROOM["id"] == "circus", "ambient": 0}

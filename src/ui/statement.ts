@@ -1,5 +1,6 @@
 import { sfx } from '../audio.ts';
 import type { Claim, Clue, LockView } from '../shared/protocol.ts';
+import { usingTouch } from '../touch.ts';
 import { h, plural } from './dom.ts';
 import type { Body } from './locks.ts';
 import { clueFace } from './reading.ts';
@@ -8,13 +9,16 @@ type Draft = { pick: number; proof: string }[];
 
 /**
  * The way out: every line needs an answer and a card that proves it. The paper on the left fills in as
- * the player works; the line being written is on the right. The draft outlives the panel and a reload.
+ * the player works; the line being written is on the right. A phone shows one at a time: the lines, then the whole
+ * paper to sign (data-step). The draft outlives the panel and a reload.
  */
 export function statement(lock: Extract<LockView, { kind: 'statement' }>, cards: () => Clue[], draftKey: string, changed: () => void): Body & { proving(line: number): void } {
   const { questions } = lock;
   const lines = load();
   let at = Math.max(0, lines.findIndex((l) => !done(l)));
   let proving = false;
+  /** On a phone: reading the whole paper over, instead of writing a line. */
+  let paper = lines.every(done);
 
   function load(): Draft {
     const blank = questions.map(() => ({ pick: -1, proof: '' }));
@@ -29,6 +33,7 @@ export function statement(lock: Extract<LockView, { kind: 'statement' }>, cards:
     return line.pick >= 0 && line.proof !== '';
   }
   const cardOf = (id: string) => cards().find((c) => c.id === id);
+  const unfinished = () => lines.filter((l) => !done(l) || !cardOf(l.proof)).length;
   const edited = () => {
     sessionStorage.setItem(draftKey, JSON.stringify(lines));
     draw();
@@ -37,9 +42,14 @@ export function statement(lock: Extract<LockView, { kind: 'statement' }>, cards:
 
   const sheet = h('ol', { className: 'sheet' });
   const desk = h('div', { className: 'line' });
+  const root = h('div', { className: 'statement' }, sheet, desk);
+  const read = (on: boolean) => {
+    paper = on;
+    draw();
+  };
   const go = (to: number) => {
     at = to;
-    proving = false;
+    proving = paper = false;
     draw();
     desk.querySelector<HTMLElement>('input, button')?.focus({ preventScroll: true });
   };
@@ -97,9 +107,11 @@ export function statement(lock: Extract<LockView, { kind: 'statement' }>, cards:
       ),
       h(
         'div',
-        { className: 'turn' },
+        { className: 'pager' },
+        h('span', { className: 'touch-only' }, `${at + 1} of ${questions.length}`),
         h('button', { type: 'button', className: 'quiet', disabled: at === 0, onclick: () => go(at - 1) }, 'Line before'),
-        h('button', { type: 'button', className: 'quiet', disabled: last, onclick: () => go(at + 1) }, 'Next line'),
+        h('button', { type: 'button', className: `next quiet${last ? ' last' : ''}`, disabled: last, onclick: () => go(at + 1) }, 'Next line'),
+        h('button', { type: 'button', className: `over${last || !unfinished() ? '' : ' quiet'} phone-only`, onclick: () => read(true) }, 'Read it over'),
       ),
     ];
   }
@@ -157,19 +169,22 @@ export function statement(lock: Extract<LockView, { kind: 'statement' }>, cards:
   function prove(on: boolean): void {
     proving = on;
     draw();
-    desk.querySelector<HTMLElement>(on ? 'input' : '.slot')?.focus({ preventScroll: true });
+    // Not the search field on touch: that would bring up the keyboard over the cards.
+    desk.querySelector<HTMLElement>(on ? (usingTouch() ? 'button' : 'input') : '.slot')?.focus({ preventScroll: true });
   }
 
   function draw(): void {
     sheet.replaceChildren(...questions.map((_, i) => sheetLine(i)));
+    // The six lines are longer than the paper on a small screen.
+    sheet.children[at]?.scrollIntoView({ block: 'nearest' });
     desk.replaceChildren(...(proving ? picker() : options()));
     desk.classList.toggle('proving', proving);
+    root.dataset.step = paper ? 'paper' : proving ? 'proof' : 'line';
   }
   draw();
 
-  const unfinished = () => lines.filter((l) => !done(l) || !cardOf(l.proof)).length;
   return {
-    root: h('div', { className: 'statement' }, sheet, desk),
+    root,
     action: 'Sign the statement',
     missing: () => (unfinished() ? `${plural(unfinished(), 'line')} to finish` : ''),
     read: (): Claim[] => lines.map((l) => ({ ...l })),
@@ -180,6 +195,7 @@ export function statement(lock: Extract<LockView, { kind: 'statement' }>, cards:
     },
     proving(line) {
       at = line;
+      paper = false;
       prove(true);
     },
   };

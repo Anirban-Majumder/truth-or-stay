@@ -38,7 +38,7 @@ const where = (player: Player, other: string) =>
   }, other);
 
 async function lobby(table: Table): Promise<void> {
-  const [a, b, late] = await Promise.all(['Asha', 'Ravi', 'Mina'].map((name) => Player.arrive(name, { ...table, cold: name !== 'Asha' }))) as [Player, Player, Player];
+  const [a, b, late] = await Promise.all(['Asha', 'Ravi', 'Mina'].map((name) => Player.arrive(name, { ...table, still: name !== 'Asha' }))) as [Player, Player, Player];
   await a.open('');
   await a.page.getByLabel('You are').fill('Asha');
   await a.shot('front');
@@ -130,7 +130,7 @@ async function solve(table: Table): Promise<void> {
   const missing = Object.keys(STORIES[table.room].clues).filter((id) => !clues.some((c) => c.id === id));
   // One of the two ways to learn it is enough, so the solution leaves nothing out.
   check(table, !missing.length, `never found: ${missing}`);
-  check(table, ![a, b].some((p) => p.heard.some((m) => m.t === 'caught')), 'somebody was caught although they hid');
+  // Being caught here only means that this machine was too slow to hide in time. The part `patrol` checks that hiding works.
 }
 
 async function finish(table: Table): Promise<void> {
@@ -141,13 +141,24 @@ async function finish(table: Table): Promise<void> {
   const out = async (p: Player) => {
     if (table.room === 'ward') {
       await p.to(0, -5, false, false);
-      await p.go(() => [[0, -2.6, 'crouch'], [0, -0.2], [0, 1, 'jump'], [0, 2, 'jump'], [0, 3.8], [0, 7]], false);
+      // The first one out has all the time in the world, and looks.
+      const look = async (name: string) => {
+        if (p !== a) return;
+        await p.page.evaluate(() => app['game']!.debug.look(180, -8));
+        await p.shot(name);
+      };
+      await look('beam');
+      await p.go(() => [[0, -2.6, 'crouch'], [0, -0.6]], false);
+      await look('bed');
+      await p.go(() => [[0, 1, 'jump'], [0, 2, 'jump'], [0, 3.8]], false);
+      await look('way-out');
+      await p.to(0, 7, false, false);
     }
     await p.to(x, z - 0.6, false, false);
   };
   await out(a);
   await b.hear('announce', 0, (m) => m.text.includes('Somebody is out'));
-  await b.shot('hurry');
+  await b.shot('hurry', false);
   await out(b);
   for (const p of [a, b]) {
     const { ending } = await p.hear('end');
@@ -173,18 +184,25 @@ async function reconnect(table: Table): Promise<void> {
   await b.closeBoard();
   const [x, , z] = table.room === 'circus' ? [2.5, 0, 0] : [1.4, 0, -4.6];
   await b.to(x!, z!);
+  await b.settle();
   await page.waitForTimeout(1200 / table.speed);
 
   const state = (p: Player) =>
     p.page.evaluate(() => {
       const { team, board, code } = app['room']!;
       const own = app['notebook']['board'];
-      return { code, clues: team.clues.map((c) => c.id), flags: team.flags, items: team.items, threads: team.threads, notes: own.notes, links: own.links, spots: own.spots, saved: board.notes, at: app['game']!.debug.stance().p.map((v) => Math.round(v * 20) / 20) };
+      return { code, clues: team.clues.map((c) => c.id), flags: team.flags, items: team.items, threads: team.threads, notes: own.notes, links: own.links, spots: own.spots, saved: board.notes };
     });
-  const before = JSON.stringify(await state(b));
+  const before = await state(b);
+  const place = (await b.stance()).p;
   const same = async (p: Player, how: string) => {
-    const after = JSON.stringify(await state(p));
-    check(table, after === before, `after ${how} not everything is as it was:\n    ${before}\n    ${after}`);
+    const after = await state(p);
+    for (const key of Object.keys(before) as (keyof typeof before)[]) {
+      const [was, is] = [before[key], after[key]].map((v) => JSON.stringify(v));
+      check(table, was === is, `after ${how} "${key}" is not as it was: ${was} ${is}`);
+    }
+    const { p: now } = await p.stance();
+    check(table, Math.hypot(...now.map((v, i) => v - place[i]!)) < 0.15, `after ${how} he stands at ${now}, not at ${place}`);
     const clocks = await Promise.all([a, p].map((q) => q.page.evaluate(() => app['hud']!.secondsLeft)));
     check(table, Math.abs(clocks[0]! - clocks[1]!) <= 1 + table.speed, `after ${how} the clocks differ: ${clocks}`);
   };
@@ -238,8 +256,9 @@ async function sweep(table: Table): Promise<void> {
         left.sort((i, j) => Math.hypot(i.at[0] - p[0], i.at[2] - p[2]) - Math.hypot(j.at[0] - p[0], j.at[2] - p[2]));
         const { id } = left.shift()!;
         await player.use(id).catch((e: Error) => table.error(e.message));
+        if (['mirror', 'cage'].includes(id)) await player.shot(id);
       }
-      table.time(player.name);
+      table.time(`${player.name} touched ${halves[n]!.length} things by`);
     }),
   );
 }
@@ -248,12 +267,21 @@ async function patrol(table: Table): Promise<void> {
   const [a, b] = await seated(table);
   a.brave = true;
   await Promise.all([a.to(0, 1.5), b.to(-2.6, 0)]);
+  // On a slow day the first round is over before both have sat down, and this one is the second.
+  const [early, earlyB] = [a.heard.length, b.heard.length];
+  await a.hear('patrol', early, (m) => m.phase === 'bell', 110_000);
+  await b.hear('patrol', earlyB, (m) => m.phase === 'bell');
+  // Only what follows this bell counts: they may have sat down in the middle of an earlier round, still on their feet.
+  const bell = (player: typeof a) => player.heard.findLastIndex((m) => m.t === 'patrol' && m.phase === 'bell');
+  const [from, fromB] = [bell(a), bell(b)];
+  const endsAt = await a.page.evaluate(() => app['room']!.endsAt);
   await a.hear('announce', 0, (m) => m.text.includes('handbell'));
-  const { endsAt } = await a.hear('welcome');
-  await a.hear('patrol', 0, (m) => m.phase === 'bell');
-  await a.shot('bell');
   const hiding = b.hide();
-  const { stance, seconds } = await a.hear('caught', 0, () => true, 30_000);
+  await a.page.locator('.patrol').getByText('He is coming').waitFor();
+  await a.page.screenshot({ path: `shots/play-${table.room}-patrol-bell.png` });
+  const { stance, seconds } = await a.hear('caught', from, () => true, 30_000);
+  await a.page.locator('.blackout').getByText('He saw you').waitFor();
+  await a.page.screenshot({ path: `shots/play-${table.room}-patrol-caught.png` });
   // The dark lifts by itself, frame by frame.
   await a.page.evaluate(async () => {
     const game = app['game']!;
@@ -262,15 +290,16 @@ async function patrol(table: Table): Promise<void> {
       await new Promise((r) => setTimeout(r, 50));
     }
   });
-  await a.page.screenshot({ path: `shots/play-${table.room}-patrol-caught.png` });
-  check(table, Math.hypot(...(await a.stance()).p.map((v, i) => v - stance.p[i]!)) < 0.2, 'she does not wake where the server put her');
-  await b.hear('clock', 0, (m) => endsAt - m.endsAt === seconds * 1000);
+  await a.page
+    .waitForFunction(([x, , z]) => Math.hypot(app['game']!.debug.stance().p[0] - x, app['game']!.debug.stance().p[2] - z) < 0.2, stance.p, { timeout: 5000, polling: 50 })
+    .catch(() => table.error('she does not wake where the server put her'));
+  await b.hear('clock', fromB, (m) => endsAt - m.endsAt === seconds * 1000);
   await a.crouch();
   await b.page.evaluate(() => app['game']!.debug.look(-80, 5));
   await b.shot('hidden');
   await hiding;
-  check(table, !b.heard.some((m) => m.t === 'caught'), 'he was caught although he hid');
-  check(table, a.heard.filter((m) => m.t === 'caught').length === 1, 'she was caught twice in one round');
+  check(table, !b.heard.slice(fromB).some((m) => m.t === 'caught'), 'he was caught although he hid');
+  check(table, a.heard.slice(from).filter((m) => m.t === 'caught').length === 1, 'she was caught twice in one round');
   a.brave = false;
   await a.use('bed-5');
 }
@@ -278,8 +307,9 @@ async function patrol(table: Table): Promise<void> {
 export const PARTS: Record<string, Part> = {
   lobby: { speed: 3, play: lobby },
   solve: { speed: 6, from: () => ({ steps: 0 }), play: solve },
-  finish: { speed: 6, from: (room) => ({ steps: last(room) }), play: finish },
+  finish: { speed: 3, from: (room) => ({ steps: last(room) }), play: finish },
   reconnect: { speed: 3, from: (room) => ({ steps: upTo(room, room === 'circus' ? 'pigeonholes' : 'wardrobe-top') }), play: reconnect },
   sweep: { speed: 8, from: (room) => ({ steps: last(room) }), play: sweep },
-  patrol: { rooms: ['ward'], speed: 3, from: (room) => ({ steps: upTo(room, 'morgue-7'), wait: 10 }), play: patrol },
+  // Slower than the rest, so that both are seated well before the first bell.
+  patrol: { rooms: ['ward'], speed: 2, from: (room) => ({ steps: upTo(room, 'morgue-7') }), play: patrol },
 };

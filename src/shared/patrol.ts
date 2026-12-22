@@ -44,6 +44,8 @@ export function crosses(a: Vec3, b: Vec3, box: Pick<Box, 'at' | 'size'>): boolea
  */
 export function catches(patrol: Patrol, from: Vec3, stance: Stance, boxes: Box[]): boolean {
   const { p, crouch } = stance;
+  const room = patrol.within;
+  if (room && (Math.abs(p[0] - room.at[0]) > room.size[0] / 2 || Math.abs(p[2] - room.at[2]) > room.size[2] / 2)) return false;
   if (Math.hypot(p[0] - from[0], p[2] - from[2]) > (crouch ? patrol.near : patrol.sight)) return false;
   const eyes: Vec3 = [from[0], from[1] + PLAYER.eye, from[2]];
   const head: Vec3 = [p[0], p[1] + (crouch ? PLAYER.crouchEye : PLAYER.eye), p[2]];

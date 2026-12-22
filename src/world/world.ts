@@ -73,7 +73,7 @@ export class World {
 
     const still: THREE.Object3D[] = [];
     const work: Promise<unknown>[] = [this.actors.load()];
-    if (baked) for (const mesh of bakedMeshes(layout.id, baked, this.lighting.live)) this.fix(mesh);
+    if (baked) for (const mesh of bakedMeshes(layout.id, baked, this.lighting.live, this.lighting.level)) this.fix(mesh);
     for (const box of layout.boxes) {
       if (!box.mat || box.mat === 'fire') continue;
       if (!isStaticBox(box)) this.opening(box);
@@ -390,7 +390,9 @@ export class World {
       });
     }
     if (!entries.length) return null;
-    const hit = aim(eye, direction, entries, this.solids);
+    // Somebody low on the floor must not take the place of what a standing player reads above him.
+    const usable = entries.filter((entry) => reachOf(entry, stance) === 'ok');
+    const hit = aim(eye, direction, usable, this.solids) ?? aim(eye, direction, entries, this.solids);
     if (!hit) return null;
     const reach = reachOf(hit, stance);
     return reach === 'far' ? null : { kind: hit.kind, id: hit.id, label: hit.label, reach };
