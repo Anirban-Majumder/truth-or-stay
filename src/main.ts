@@ -15,7 +15,7 @@ document.body.append(renderer.domElement);
 const scene = new THREE.Scene();
 scene.add(new THREE.GridHelper(10, 10));
 const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 100);
-camera.position.set(0, 1.6, 5);
+camera.position.set(0, 1.6, 7);
 
 function resize() {
   camera.aspect = innerWidth / innerHeight;
