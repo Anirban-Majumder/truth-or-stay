@@ -1,0 +1,90 @@
+.hud { position: absolute; inset: 0; pointer-events: none !important; text-shadow: 0 1px 3px #000, 0 0 12px rgb(0 0 0 / 0.75); }
+.hud button { pointer-events: auto; text-shadow: inherit; }
+.top { position: absolute; top: 0.6rem; left: 50%; translate: -50% 0; display: grid; justify-items: center; gap: 0.5rem; }
+.timer { display: flex; font: 400 2.3rem/1 var(--display); color: var(--chalk); }
+.timer span { width: 0.68em; text-align: center; }
+.timer .colon { width: 0.36em; }
+.timer.urgent { color: #ff5a47; animation: urgent 1s ease-in-out infinite; }
+.timer.bitten { animation: bitten 1.2s; }
+@keyframes urgent { 50% { opacity: 0.6; } }
+@keyframes bitten { 0% { color: #ff5a47; scale: 1.35; } 60% { color: #ff5a47; } }
+.offline { padding: 0.35rem 1rem; background: var(--tent); text-shadow: none; }
+
+.who { position: absolute; top: 0.8rem; left: 1rem; }
+.who p { margin-top: 0.35rem; font-size: 0.92rem; opacity: 0.75; }
+.hud-roster li { unicode-bidi: isolate;  display: flex; align-items: center; gap: 0.45rem; }
+
+.low-left { position: absolute; left: 1rem; bottom: 1rem; width: min(24rem, 30vw); display: grid; gap: 0.6rem; }
+.pockets { display: flex; flex-wrap: wrap; gap: 0.4rem 0.5rem; }
+/* Luggage tags, because the team carries these about. */
+.pockets li { padding: 0.15rem 0.7rem 0.15rem 1.5rem; background: radial-gradient(circle at 0.85rem 50%, #14100c 0 0.18rem, transparent 0.22rem), #d9bf8d; color: var(--ink); text-shadow: none; clip-path: polygon(0.6rem 0, 100% 0, 100% 100%, 0.6rem 100%, 0 72%, 0 28%); }
+.chat.folded .chat-log { height: auto; max-height: 10rem; padding: 0; background: none; overflow: hidden; }
+.chat.folded .chat-log:empty { display: none; }
+.chat.folded .old { display: none; }
+.chat.folded.open .chat-log { padding: 0.5rem 0.8rem; background: rgb(0 0 0 / 0.72); overflow: auto; }
+.chat.folded.open .old { display: block; }
+.chat.folded form { pointer-events: auto; }
+.chat.folded form input { background: rgb(0 0 0 / 0.8); }
+
+.keys { position: absolute; right: 1rem; bottom: 1rem; display: flex; align-items: center; gap: 0.3rem; }
+.keys button, .keys > span { padding: 0.3rem 0.6rem; border: 0; border-color: transparent; color: var(--chalk); font-weight: 400; }
+.badge:not(:empty) { margin-left: 0.45em; padding: 0 0.5em; border-radius: 1em; background: var(--accent); color: var(--ink); font-weight: 700; text-shadow: none; }
+
+.crosshair { position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; translate: -50% -50%; border-radius: 50%; border: 0 solid var(--accent); background: rgb(255 255 255 / 0.8); box-shadow: 0 0 3px #000; transition: width 0.12s, height 0.12s; }
+.crosshair.on { width: 22px; height: 22px; background: transparent; border-width: 2.5px; }
+.crosshair.off { width: 14px; height: 14px; background: transparent; border: 2px dashed rgb(255 255 255 / 0.7); }
+.prompt { position: absolute; left: 50%; top: calc(50% + 1.5rem); translate: -50% 0; display: flex; align-items: center; gap: 0.15rem 0.3rem; font-size: 1.15rem; white-space: nowrap; }
+.prompt strong + span { margin-left: 0.6rem; opacity: 0.9; }
+
+.middle { position: absolute; left: 50%; bottom: 3.6rem; translate: -50% 0; width: min(42rem, 44vw); display: grid; justify-items: center; gap: 0.7rem; text-align: center; }
+.caption, .subtitle { opacity: 0; transition: opacity 0.3s; }
+.caption:not(.show), .subtitle:not(.show) { position: absolute; bottom: 0; }
+.caption.show, .subtitle.show { opacity: 1; }
+.caption { font-size: 1.2rem; line-height: 1.35; }
+.subtitle { padding: 0.4rem 1rem; background: rgb(0 0 0 / 0.72); font-size: 1.2rem; line-height: 1.35; }
+.subtitle b { margin-right: 0.6em; color: var(--accent); }
+.hint:not(:empty), .keys > * { background: rgb(0 0 0 / 0.55); }
+.hint:not(:empty) { padding: 0.25rem 0.9rem; }
+.hint kbd { margin-right: 0.25em; }
+.hint kbd:last-of-type { margin-right: 0.5em; }
+
+.toasts { position: absolute; top: 0.8rem; right: 1rem; width: min(21rem, 28vw); display: grid; justify-items: end; gap: 0.4rem; }
+.toasts p { padding: 0.3rem 0.8rem; background: rgb(0 0 0 / 0.72); border-right: 3px solid var(--accent); text-shadow: none; animation: slide 0.25s ease-out; }
+@keyframes slide { from { translate: 1rem 0; opacity: 0; } }
+
+.free-note { position: absolute; left: 50%; top: 31%; translate: -50% 0; display: grid; justify-items: center; padding: 0.8rem 1.8rem 0.9rem; background: rgb(0 0 0 / 0.72); border: 1px solid var(--line); white-space: nowrap; }
+.free-note strong { font: 400 1.5rem/1.3 var(--display); color: var(--accent); }
+.hud.free .crosshair, .hud.free .prompt { opacity: 0; }
+
+/* The round. The edges of the view say whether he can see you, for eyes that are not on the text. */
+.patrol { display: grid; justify-items: center; padding: 0.55rem 1.5rem 0.65rem; background: rgb(6 10 10 / 0.86); border-bottom: 4px solid; white-space: nowrap; text-shadow: none; }
+.patrol strong { font: 400 1.6rem/1.3 var(--display); }
+.patrol span { font-size: 1.1rem; }
+.patrol kbd { margin: 0 0.1em; }
+.danger { position: absolute; inset: 0; opacity: 0; transition: opacity 0.4s, box-shadow 0.25s; }
+[data-round='seen'] .patrol { border-color: #ff5a47; }
+[data-round='seen'] .patrol span { color: #ff8f7e; font-weight: 700; }
+[data-round='seen'] .danger { opacity: 1; box-shadow: inset 0 0 150px 30px rgb(200 20 10 / 0.6); animation: urgent 1.1s ease-in-out infinite; }
+[data-round='low'] .patrol { border-color: var(--mint); }
+[data-round='low'] .patrol span { color: var(--mint); }
+[data-round='low'] .danger { opacity: 1; box-shadow: inset 0 0 150px 20px rgb(4 24 18 / 0.95); }
+.blackout { position: absolute; inset: 0; z-index: 3; display: grid; place-content: center; justify-items: center; gap: 0.6rem; background: #000; text-align: center; animation: wake 3.6s both; }
+.blackout strong { font: 400 3rem/1.2 var(--display); color: #ff5a47; }
+.blackout p { font-size: 1.2rem; }
+@keyframes wake { 75% { opacity: 1; } 100% { opacity: 0; } }
+
+/* With a panel open, only what cannot wait stays. Panels leave a strip free along the bottom (--strip in base.css):
+   the newest line of chat on the left and the newest message on the right, never on top of a panel. */
+.hud:not(:only-child) :is(.pockets, .keys, .crosshair, .prompt, .hint, .caption) { display: none; }
+.hud:not(:only-child) .low-left { z-index: 10; bottom: 0.3rem; width: 54vw; }
+.hud:not(:only-child) .toasts { z-index: 10; top: auto; bottom: 0.3rem; width: 40vw; }
+.hud:not(:only-child) :is(.chat-log, .toasts) p { overflow: hidden; max-width: 100%; width: fit-content; padding: 0.05rem 0.6rem; background: #000; font-size: 1rem; white-space: nowrap; text-overflow: ellipsis; }
+.hud:not(:only-child) :is(.chat-log, .toasts) p:not(:last-child) { display: none; }
+.hud:not(:only-child) .middle { z-index: 10; bottom: auto; top: 4.2rem; }
+.hud:not(:only-child) .top:has(.patrol:not([hidden])) { z-index: 10; }
+/* The board leaves room in its header for the clock. */
+.hud:has(~ .notebook:not([hidden])) .top { z-index: 10; left: 20rem; top: 1.05rem; }
+.hud:has(~ .notebook:not([hidden])) .timer { font-size: 1.6rem; }
+/* The statement fills the window: what is said covers its title at most, not the lines below. */
+.hud:has(~ .statement:not([hidden])) .middle { top: 0.4rem; }
+.hud:not(:only-child):has(.patrol:not([hidden])) .middle { top: 9rem; }

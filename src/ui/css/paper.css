@@ -1,0 +1,37 @@
+/* Every find is drawn as the thing it is. --f scales the type: 1 in the reading view, smaller on the board. */
+
+.paper { position: relative; padding: 1.6em 1.7em 1.7em; background: var(--paper); color: var(--ink); font-size: calc(1.12rem * var(--f, 1)); line-height: 1.5; overflow-wrap: break-word; }
+.paper h3 { font: 700 1.25em/1.2 var(--body); margin-bottom: 0.5em; text-wrap: balance; }
+.paper p { white-space: pre-line; }
+
+.paper.note {
+  padding-top: 2.1em;
+  background: repeating-linear-gradient(transparent 0 calc(1.45em - 1px), rgb(60 90 140 / 0.3) calc(1.45em - 1px) 1.45em) 0 0.55em, #f0e6c4;
+  font: 500 calc(1.55rem * var(--f, 1)) / 1.45 var(--hand);
+  /* Torn off along the top. */
+  clip-path: polygon(0 1.5%, 4% 0, 9% 1.8%, 15% 0.4%, 22% 2%, 30% 0.6%, 37% 1.9%, 46% 0.2%, 54% 1.6%, 63% 0.3%, 70% 2%, 79% 0.5%, 87% 1.8%, 94% 0.2%, 100% 1.6%, 100% 100%, 0 100%);
+}
+.paper.letter { background: linear-gradient(transparent 49.7%, rgb(90 60 20 / 0.22) 50%, rgb(255 255 255 / 0.3) 50.3%, transparent 51.5%), linear-gradient(100deg, #f1e7cc, #e6d6b0); font: 500 calc(1.55rem * var(--f, 1)) / 1.35 var(--hand); }
+.paper:is(.note, .letter, .insight) h3 { font: 500 1.15em/1.15 var(--hand); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
+.paper.news { background: #d6d0bd; font-family: var(--news); clip-path: polygon(0 0.8%, 99% 0, 100% 98.6%, 52% 99.4%, 0.8% 100%); }
+.paper.news h3 { padding-bottom: 0.35em; border-bottom: 3px double var(--ink); font: 700 1.6em/1.1 var(--news); }
+.paper.ledger {
+  padding-left: 3.6em;
+  background: linear-gradient(90deg, transparent 2.6em, rgb(170 40 30 / 0.55) 2.6em calc(2.6em + 2px), transparent calc(2.6em + 2px)), repeating-linear-gradient(transparent 0 calc(1.5em - 1px), rgb(40 70 50 / 0.24) calc(1.5em - 1px) 1.5em), #dfe2cc;
+  font-family: var(--typed);
+}
+.paper.ledger h3, .paper.report h3 { font: 400 1.2em/1.25 var(--typed); }
+.paper.photo { padding: 0.9em 0.9em 1.3em; background: #f4f1e8; }
+.paper.photo .picture { display: block; width: 100%; margin-bottom: 0.9em; }
+.paper.photo h3, .paper.photo p { padding: 0 0.4em; }
+.paper.photo p { font: 500 1.35em/1.25 var(--hand); }
+.paper.report { background: radial-gradient(circle at 50% 0.85em, #0006 0 0.32em, transparent 0.36em) 0 0 / 8em 2em round no-repeat, var(--bone); padding-top: 2.6em; font-family: var(--typed); }
+.paper.report h3 { padding-bottom: 0.4em; border-bottom: 1px solid var(--ink); }
+.paper.voice { background: #ece2cd; border-left: 0.5em solid var(--tent); }
+body[data-story='ward'] .paper.voice { border-color: #47806a; }
+.paper.voice p { font-size: 1.12em; font-style: italic; }
+.paper.object { padding-left: 3.4em; background: radial-gradient(circle at 1.7em 50%, #0b0809 0 0.42em, #a37a3f 0.46em 0.75em, transparent 0.8em), #d9bf8d; clip-path: polygon(1.8em 0, 100% 0, 100% 100%, 1.8em 100%, 0 calc(100% - 2.2em), 0 2.2em); }
+/* Conclusions are the team's own words, in red pencil. */
+.paper.insight { background: #f7f2e2; color: #a01510; font: 500 calc(1.7rem * var(--f, 1)) / 1.25 var(--hand); }
+.paper.insight h3 { font-size: 1.25em; text-decoration-thickness: 2px; }
+.paper.mine { background: #ffe173; font: 500 calc(1.5rem * var(--f, 1)) / 1.25 var(--hand); }

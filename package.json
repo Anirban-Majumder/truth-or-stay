@@ -4,18 +4,29 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "bun run --parallel dev:web dev:server",
+    "dev:web": "vite",
+    "dev:server": "bun --watch server/index.ts",
+    "start": "PORT=5173 bun server/index.ts",
     "typecheck": "tsc",
     "build": "tsc && vite build",
+    "test": "bun test",
+    "playtest": "node scripts/playtest.ts",
     "models": "blender --background --factory-startup --python-exit-code 1 --python models/build.py --",
+    "bake": "bun scripts/bake.ts",
     "shot": "node scripts/shot.ts",
-    "check": "bun run build && bun run shot"
+    "check": "bun test && bun run build && bun run shot"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",
+    "@fontsource/alegreya-sans": "^5.3.1",
+    "@fontsource/caveat": "^5.3.1",
+    "@fontsource/rye": "^5.3.1",
+    "@fontsource/special-elite": "^5.3.1",
     "three": "^0.188.0"
   },
   "devDependencies": {
+    "@types/bun": "^1.5.0",
     "@types/node": "^26.6.12",
     "@types/three": "^0.188.0",
     "playwright-core": "^1.66.1",

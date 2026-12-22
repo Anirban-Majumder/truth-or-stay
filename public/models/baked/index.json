@@ -1,0 +1,21 @@
+{
+  "circus": {
+    "light": true,
+    "strength": 1.8933,
+    "lamps": [
+      0,
+      1,
+      2,
+      4,
+      5,
+      8,
+      9,
+      10,
+      11
+    ],
+    "key": true,
+    "ambient": 0,
+    "hash": "e1c4d33e0aa2960d",
+    "quick": true
+  }
+}

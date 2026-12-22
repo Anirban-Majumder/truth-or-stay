@@ -1,0 +1,103 @@
+:root {
+  --ink: #221b14;
+  --paper: #e7dbbd;
+  --chalk: #efe8da;
+  --marigold: #eea51f;
+  --tent: #a0221d;
+  --mint: #9ccdb4;
+  --bone: #d3d8c8;
+  --string: #c0221a;
+  --night: #0d0a10;
+  /* Dark surfaces behind text: painted wood in the circus, enamelled steel in the ward. */
+  --surface: #26110f;
+  --sunk: #170a0a;
+  --line: rgb(238 165 31 / 0.3);
+  --accent: var(--marigold);
+  --display: 'Rye', serif;
+  --typed: 'Special Elite', 'Courier New', serif;
+  --hand: 'Caveat', cursive;
+  --body: 'Alegreya Sans', 'Segoe UI', sans-serif;
+  /* Kept free under every panel, for chat and messages. */
+  --strip: 2.3rem;
+  --news: Georgia, 'Times New Roman', serif;
+}
+body[data-story='ward'] {
+  --accent: var(--mint);
+  --display: 'Special Elite', 'Courier New', serif;
+  --night: #060a0a;
+  --surface: #14211e;
+  --sunk: #0a1412;
+  --line: rgb(156 205 180 / 0.28);
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+/* Everything is sized in rem, so the whole interface grows and shrinks with the window: 16 px at 1280 x 720, 20 at 1920 x 1080. */
+html { font-size: clamp(13px, min(8px + 0.625vw, 8px + 1.11vh), 26px); }
+body {
+  margin: 0;
+  overflow: hidden;
+  background: var(--night);
+  color: var(--chalk);
+  font: 400 1.0625rem/1.45 var(--body);
+}
+#stage { position: fixed; inset: 0; }
+#stage canvas { display: block; touch-action: none; }
+#ui { position: fixed; inset: 0; pointer-events: none; }
+#ui > * { pointer-events: auto; }
+h1, h2, h3, p, ul, ol, dl, dd, figure, fieldset { margin: 0; }
+ul, ol { list-style: none; padding: 0; }
+fieldset { border: 0; padding: 0; min-width: 0; }
+legend { padding: 0; }
+
+button, input, textarea { font: inherit; color: inherit; }
+button {
+  cursor: pointer;
+  padding: 0.5rem 1.05rem;
+  border: 1px solid var(--accent);
+  border-radius: 3px;
+  background: var(--accent);
+  color: var(--ink);
+  font-weight: 700;
+}
+button:hover:not(:disabled) { filter: brightness(1.12); }
+button:disabled { cursor: default; opacity: 0.6; }
+button.quiet { background: transparent; color: var(--chalk); border-color: rgb(239 232 218 / 0.38); font-weight: 400; }
+button.quiet:hover:not(:disabled) { background: rgb(239 232 218 / 0.1); filter: none; }
+button.quiet[aria-pressed='true'] { background: var(--string); border-color: var(--string); color: #fff; }
+button.big { padding: 0.75rem 1.6rem; font-size: 1.15rem; }
+button.link { padding: 0; border: 0; background: none; color: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--chalk); outline-offset: 2px; }
+[tabindex='-1']:focus { outline: none; }
+input[type='text'], input[type='search'] {
+  min-width: 0;
+  padding: 0.5rem 0.7rem;
+  background: rgb(0 0 0 / 0.5);
+  border: 1px solid rgb(239 232 218 / 0.38);
+  border-radius: 3px;
+}
+input::placeholder, textarea::placeholder { color: inherit; opacity: 0.55; }
+input[type='radio'], input[type='checkbox'], input[type='range'] { accent-color: var(--accent); }
+kbd {
+  display: inline-block;
+  min-width: 1.75em;
+  margin-right: 0.45em;
+  padding: 0 0.4em;
+  border: 1px solid currentcolor;
+  border-bottom-width: 3px;
+  border-radius: 4px;
+  font: 700 0.78em/1.6 var(--body);
+  text-align: center;
+  white-space: nowrap;
+}
+.dot { flex: none; display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 50%; }
+.away { opacity: 0.5; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.7rem; }
+.aside { font-size: 0.95rem; opacity: 0.75; }
+.hush { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+* { scrollbar-width: thin; scrollbar-color: rgb(128 118 100 / 0.7) transparent; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition: none !important; }
+}

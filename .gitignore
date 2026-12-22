@@ -4,3 +4,4 @@ shots/
 __pycache__/
 *.blend1
 .env*
+data/

@@ -1,32 +1,27 @@
-import RAPIER from '@dimforge/rapier3d-compat';
-import * as THREE from 'three/webgpu';
+import '@fontsource/rye/latin-400.css';
+import '@fontsource/special-elite/latin-400.css';
+import '@fontsource/caveat/latin-500.css';
+import '@fontsource/alegreya-sans/latin-400.css';
+import '@fontsource/alegreya-sans/latin-400-italic.css';
+import '@fontsource/alegreya-sans/latin-700.css';
+import './ui/style.css';
+import { App } from './app.ts';
 
-// Placeholder: an empty grid that proves rendering and physics load. Replace it with the game.
-await RAPIER.init();
+const stage = document.getElementById('stage')!;
+const ui = document.getElementById('ui')!;
+const params = new URLSearchParams(location.search);
 
-// Uses WebGPU and falls back to WebGL 2. scripts/shot.ts passes ?webgl.
-const renderer = new THREE.WebGPURenderer({
-  antialias: true,
-  forceWebGL: new URLSearchParams(location.search).has('webgl'),
-});
-await renderer.init();
-document.body.append(renderer.domElement);
-
-const scene = new THREE.Scene();
-scene.add(new THREE.GridHelper(10, 10));
-const camera = new THREE.PerspectiveCamera(70, 1, 0.05, 100);
-camera.position.set(0, 1.6, 7);
-
-function resize() {
-  camera.aspect = innerWidth / innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  renderer.setSize(innerWidth, innerHeight);
+if (import.meta.env.DEV && params.has('view')) {
+  // Development only: draws a room without a server, for screenshots. See the README.
+  void import('./preview.ts').then(({ preview }) => preview(stage, ui, params));
+} else if (import.meta.env.DEV && params.has('gallery')) {
+  // Development only: one screen or panel filled with made-up data.
+  void import('./ui/gallery.ts').then(({ gallery }) => gallery(ui, params.get('gallery')!));
+} else {
+  const app = new App(stage, ui);
+  app.start();
+  // Development only: lets a browser test reach the game without playing it by hand.
+  if (import.meta.env.DEV) Object.assign(globalThis, { app });
+  // scripts/shot.ts waits for this. The 3D view sets it too, once it draws.
+  requestAnimationFrame(() => (document.documentElement.dataset.ready = ''));
 }
-addEventListener('resize', resize);
-resize();
-
-renderer.setAnimationLoop(() => {
-  renderer.render(scene, camera);
-  document.documentElement.dataset.ready = ''; // scripts/shot.ts waits for this
-});

@@ -1,17 +1,22 @@
 # Mystery Rooms
 
-A 3D horror / mystery-room game that runs in the browser. It is developed on ani-box, which has no GPU.
-`src/main.ts` is a placeholder. The user decides the story, rooms, puzzles and look: agree on them before building.
+A co-op 3D escape game that runs in the browser: a circus mystery and a horror ward. It is developed on ani-box, which has no GPU.
+`docs/design.md` is the spec (plot, maps, solutions, performance budget). The user decides the story, rooms, puzzles and look:
+agree on changes to them before building, and keep the design file in step.
 
 ## Commands
 
 | Command | What it does |
 | --- | --- |
-| `bun run dev` | Dev server on `127.0.0.1:5173` |
+| `bun run dev` | Web on `127.0.0.1:5173` and the game server behind it on 5180 |
+| `bun run start` | The built game and its server in one process |
 | `bun run typecheck` | Type check only |
 | `bun run shot [name] [query]` | Opens the page in headless Chromium, saves `shots/<name>.png`, fails on page errors |
 | `bun run models [name...]` | Builds `public/models/<name>.glb` from `models/<name>.py`, with a preview in `shots/model-<name>.png` |
-| `bun run check` | Type check, production build and a screenshot. Run it before every commit |
+| `bun run bake [circus\|ward]` | Renders a room's light into `public/models/baked`. Run it after changing a layout or a model |
+| `bun test` | Rules, both stories solved start to finish, reachability of every spot |
+| `bun run playtest [circus\|ward]` | Two real browsers play a room through |
+| `bun run check` | Tests, type check, production build and a screenshot. Run it before every commit |
 
 Add packages with `bun add`. System tools (Blender, Chromium) come from pacman.
 
@@ -20,6 +25,8 @@ Add packages with `bun add`. System tools (Blender, Chromium) come from pacman.
 Passing checks do not mean it looks right. After every visual change take a screenshot and open the image;
 after every model change open its preview. Look for a black screen, washed-out light, and floating or clipped objects.
 
+- Rooms: `bun run shot name "view=circus&at=x,y,z&look=yaw,pitch&flags=open:ring&crouch"` (yaw 0 is north, positive turns left;
+  add `&stats` for draw calls). Interface: `bun run shot name "gallery=board-full&story=ward"`, names in `src/ui/gallery.ts`.
 - `shot` waits for `data-ready` on `<html>`. Keep setting it after the first real frame.
 - Add query parameters for the views you need to check (a room, a camera position) and pass them to `shot`.
 - Drawing on the CPU is slow, so do not test movement in real time. Step the simulation at a fixed 1/60 s and
@@ -37,6 +44,10 @@ after every model change open its preview. Look for a black screen, washed-out l
   the light close to the lamp: tune the two together.
 - Visible beams and fog: follow the three.js example `webgpu_volume_lighting`. Offer a low graphics mode without it.
 - Browsers block sound and pointer lock until the player clicks.
+
+- The game must run on integrated graphics: light is baked, live lights come from a small fixed pool. Never add or remove a light
+  at run time. Budgets are at the end of `docs/design.md`.
+- Every puzzle needs a clue that explains it. Answers live only in `server/story`; nothing in `src/` may give one away.
 
 ## Models and assets
 

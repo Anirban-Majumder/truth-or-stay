@@ -1,14 +1,29 @@
+import { readFileSync } from 'node:fs';
 import { chromium } from 'playwright-core';
 import { createServer } from 'vite';
+import type { Stats } from '../src/world/stats.ts';
 
 /**
  * Opens the page in headless Chromium, saves shots/<name>.png, and exits with 1 if the page logged an error.
  *
  *   bun run shot [name] [query]     e.g. bun run shot kitchen "room=kitchen"
+ *   bun run shot --views file.json  many in one go: [{ "name": "a", "query": "view=ward" }, ...]
+ *
+ * --stats prints the draw calls and triangles of the last frame. WIDTH and HEIGHT set the size of the window.
  */
-const [name = 'page', query = ''] = process.argv.slice(2);
+type View = { name: string; query: string };
 
-const server = await createServer({ server: { port: 0, strictPort: false, hmr: false }, logLevel: 'error' });
+const args = process.argv.slice(2);
+const stats = args.includes('--stats');
+const from = args.indexOf('--views');
+const plain = args.filter((a, i) => !a.startsWith('--') && (from < 0 || i !== from + 1));
+const views: View[] = from < 0 ? [{ name: plain[0] ?? 'page', query: plain[1] ?? '' }] : JSON.parse(readFileSync(args[from + 1]!, 'utf8'));
+// Generous, because the machine may be busy with something else.
+const WAIT = 240_000;
+const width = Number(process.env.WIDTH ?? 960);
+const height = Number(process.env.HEIGHT ?? 540);
+
+const server = await createServer({ server: { port: 0, strictPort: false, hmr: false }, logLevel: 'silent' });
 await server.listen();
 // Drawing runs on the CPU (SwiftShader), because ani-box has no GPU.
 const browser = await chromium.launch({
@@ -17,17 +32,23 @@ const browser = await chromium.launch({
 });
 const errors: string[] = [];
 try {
-  const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
-  page.on('pageerror', (e) => errors.push(e.stack ?? e.message));
-  page.on('console', (m) => {
-    if (m.type() === 'error') errors.push(m.text());
-  });
-  await page.goto(`${server.resolvedUrls!.local[0]}?webgl&${query}`);
-  await page.waitForSelector('html[data-ready]', { state: 'attached', timeout: 60_000 }).catch((e: Error) => {
-    errors.push(`The page never drew a frame: ${e.message}`);
-  });
-  await page.screenshot({ path: `shots/${name}.png`, timeout: 60_000 });
-  console.log(`shots/${name}.png`);
+  // One context for all: textures and models stay in the browser's cache.
+  const context = await browser.newContext({ viewport: { width, height } });
+  for (const { name, query } of views) {
+    const page = await context.newPage();
+    page.on('pageerror', (e) => errors.push(`${name}: ${e.stack ?? e.message}`));
+    page.on('console', (m) => {
+      if (m.type() === 'error') errors.push(`${name}: ${m.text()}`);
+    });
+    await page.goto(`${server.resolvedUrls!.local[0]}?webgl&${query}`, { timeout: WAIT });
+    await page.waitForSelector('html[data-ready]', { state: 'attached', timeout: WAIT }).catch((e: Error) => {
+      errors.push(`${name}: the page never drew a frame: ${e.message}`);
+    });
+    await page.screenshot({ path: `shots/${name}.png`, timeout: WAIT });
+    const cost = stats ? await page.evaluate(() => (window as { __stats?: Stats }).__stats) : undefined;
+    console.log(`shots/${name}.png${cost ? `  ${cost.draws} draws, ${Math.round(cost.triangles / 1000)}k triangles` : ''}`);
+    await page.close();
+  }
 } finally {
   await browser.close();
   await server.close();
