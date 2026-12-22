@@ -2,6 +2,7 @@ import { Game } from './game.ts';
 import { initPhysics } from './physics.ts';
 import { LAYOUTS } from './shared/layouts/index.ts';
 import type { Layout, Look, NpcSpot, Vec3 } from './shared/layout.ts';
+import { everybodyLoaded } from './world/characters.ts';
 
 /**
  * ?view=circus|ward&at=x,y,z&look=yaw,pitch&flags=a,b&crouch=1
@@ -52,8 +53,7 @@ export async function preview(stage: HTMLElement, ui: HTMLElement, params: URLSe
   if (params.has('fx')) game.fx({ t: 'fx', name: params.get('fx')! });
   if (params.has('ping')) game.ping(numbers('ping', '0,1,0') as Vec3, 1, 'Asha');
   game.debug.draw();
-  // Models of other players arrive a moment later.
-  if (others) await new Promise((done) => setTimeout(done, 1500));
+  if (others) await everybodyLoaded();
   if (params.has('after')) game.setFlags([...flags, ...params.get('after')!.split(',')]);
   game.debug.live(Number(params.get('wait') ?? 2));
   ui.replaceChildren();
@@ -61,6 +61,10 @@ export async function preview(stage: HTMLElement, ui: HTMLElement, params: URLSe
   delete document.documentElement.dataset.ready;
   if (!params.has('still')) return game.start();
   // One good frame and no more: quick to take a picture of. three.js draws the scene only once per browser frame.
-  for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
+  for (let i = 0; i < (others ? 4 : 2); i++) {
+    // Other players take their places while drawing.
+    for (let k = 0; others && k < 5; k++) game.debug.draw();
+    await new Promise(requestAnimationFrame);
+  }
   game.debug.draw();
 }

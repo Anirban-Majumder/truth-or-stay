@@ -1,5 +1,6 @@
 import * as THREE from 'three/webgpu';
 import { uniform } from 'three/tsl';
+import { prefs } from '../preferences.ts';
 import type { Layout } from '../shared/layout.ts';
 import { SHADOW_LAYER, type BakedInfo } from './baked.ts';
 import { Bulbs, LampPool, sourceOf, type Source } from './lights.ts';
@@ -138,7 +139,8 @@ export class Lighting {
     this.elapsed += seconds;
     this.failing = Math.max(0, this.failing - seconds);
     this.sunk += ((this.sinking ? 1 : 0) - this.sunk) * Math.min(1, seconds * 1.6);
-    const failing = this.failing > 0 ? (Math.sin(this.elapsed * 47) + Math.sin(this.elapsed * 31) > 0.3 ? 0.06 : 0.5) : 1;
+    // Whoever asked for no flashes gets one even dip.
+    const failing = this.failing > 0 && prefs.calm ? 1 - 0.45 * Math.min(1, this.failing * 2) : this.failing > 0 ? (Math.sin(this.elapsed * 47) + Math.sin(this.elapsed * 31) > 0.3 ? 0.06 : 0.5) : 1;
     const dim = failing * (1 - this.sunk * 0.82);
     for (const pool of this.pools) pool.update(seconds, eye, this.elapsed, dim, this.first);
     this.bulbs.update(dim);
@@ -152,7 +154,7 @@ export class Lighting {
   private weather(seconds: number, failing: number): void {
     const goal = this.flags.has('night') && this.dark ? 1 : 0;
     this.night += (goal - this.night) * Math.min(1, seconds * 0.7);
-    const pulse = 0.72 + 0.28 * Math.sin(this.elapsed * 2.4);
+    const pulse = prefs.calm ? 0.85 : 0.72 + 0.28 * Math.sin(this.elapsed * 2.4);
     const { top, ground, power } = this.calmSky;
     this.sky.color.copy(top).lerp(RED_SKY, this.night);
     this.sky.groundColor.copy(ground).lerp(RED_GROUND, this.night);

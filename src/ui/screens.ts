@@ -1,26 +1,20 @@
-import { getVolume, isMuted, setVolume, sfx, toggleMute } from '../audio.ts';
-import type { Ending, StoryCard } from '../shared/protocol.ts';
+import type { Ending, StoryCard, StoryId } from '../shared/protocol.ts';
 import { controls as rows, onInputChange, usingTouch } from '../touch.ts';
 import { copy, dot, h, plural } from './dom.ts';
 import type { Panel } from './panels.ts';
+import { minutes } from './record.ts';
+
+/** The rows of a list of controls, for the hands that play right now. */
+export const controlRows = (ward: boolean): HTMLElement[] =>
+  rows(ward).flatMap(([names, does]) => [h('dt', {}, ...names.map((k) => h('kbd', { className: 'keep' }, k))), h('dd', {}, does)]);
 
 /** The keys, or the buttons and gestures. Follows the player who changes from one to the other. */
 function controls(story: StoryCard): HTMLElement {
   const list = h('dl', { className: 'controls' });
-  const fill = () =>
-    list.replaceChildren(...rows(story.id === 'ward').flatMap(([names, does]) => [h('dt', {}, ...names.map((k) => h('kbd', { className: 'keep' }, k))), h('dd', {}, does)]));
+  const fill = () => list.replaceChildren(...controlRows(story.id === 'ward'));
   fill();
   const stop = onInputChange(() => (list.isConnected ? fill() : stop()));
   return list;
-}
-
-/** While the room is being built. */
-export function loading(title: string, step: string): { root: HTMLElement; step(text: string): void } {
-  const line = h('p', { role: 'status' }, step);
-  return {
-    root: h('main', { className: 'screen wait' }, title && h('h1', {}, title), h('div', { className: 'bulbs', 'aria-hidden': 'true' }, ...Array.from({ length: 7 }, () => h('i'))), line),
-    step: (text) => void (line.textContent = text),
-  };
 }
 
 /** The first thing seen inside a room: the synopsis and nothing more. */
@@ -41,116 +35,32 @@ export function intro(story: StoryCard, begin: () => void): Panel {
   };
 }
 
-export type Quality = 'low' | 'medium' | 'high';
-const QUALITIES: Record<Quality, string> = {
-  low: 'No shadows or glow. For old or hot machines.',
-  medium: 'Shadows and a soft glow. Suits most laptops.',
-  high: 'Everything, sharper. Needs a real graphics card.',
+export type Outcome = {
+  story: StoryId;
+  title: string;
+  /** Seconds left on the clock. Unknown after a reload of the last screen. */
+  left?: number;
+  insights: number;
+  other: { id: StoryId; title: string };
 };
 
-export function pause(options: {
-  story: StoryCard;
-  link: string;
-  quality: Quality;
-  sensitivity: number;
-  setSensitivity(value: number): void;
-  setQuality(value: Quality): void;
-  /** Whether the performance numbers are on the screen. */
-  stats: boolean;
-  setStats(on: boolean): void;
-  resume(): void;
-  leave(): void;
-}): Panel {
-  const slider = (label: string, value: number, [min, max, step]: [number, number, number], says: (v: number) => string, change: (v: number) => void, end?: () => void) => {
-    const shown = h('output', {}, says(value));
-    const input = h('input', {
-      type: 'range',
-      min: String(min),
-      max: String(max),
-      step: String(step),
-      value: String(value),
-      oninput: () => {
-        shown.textContent = says(Number(input.value));
-        change(Number(input.value));
-      },
-      ...(end && { onchange: end }),
-    });
-    return h('label', { className: 'slider' }, h('span', {}, label), input, shown);
-  };
-  const apply = h('button', { type: 'button', hidden: true, onclick: () => options.setQuality(chosen) }, 'Apply and reload');
-  const says = h('p', { className: 'aside' }, QUALITIES[options.quality]);
-  let chosen = options.quality;
-  let leaving = false;
-  const leave = h(
-    'button',
-    {
-      type: 'button',
-      className: 'quiet',
-      onclick: () => {
-        if (leaving) return options.leave();
-        leaving = true;
-        leave.textContent = 'Give up my seat and leave';
-        leave.classList.add('warn');
-      },
-    },
-    'Leave the room',
-  );
-  return {
-    root: h(
-      'section',
-      { className: 'card pause', role: 'dialog', 'aria-label': 'Menu', tabIndex: -1 },
-      h('header', {}, h('h2', {}, 'Menu'), h('p', {}, 'The clock does not stop for this.')),
-      h(
-        'div',
-        { className: 'settings' },
-        slider('Volume', getVolume(), [0, 1, 0.05], (v) => `${Math.round(v * 100)}%`, setVolume, () => sfx('clue')),
-        h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: isMuted(), onchange: () => toggleMute() }), 'No sound at all'),
-        slider(usingTouch() ? 'Look speed' : 'Mouse speed', options.sensitivity, [0.3, 2.5, 0.1], (v) => v.toFixed(1), options.setSensitivity),
-        h(
-          'fieldset',
-          { className: 'graphics' },
-          h('legend', {}, 'Graphics'),
-          h(
-            'div',
-            {},
-            ...(Object.keys(QUALITIES) as Quality[]).map((q) =>
-              h(
-                'label',
-                {},
-                h('input', {
-                  type: 'radio',
-                  name: 'quality',
-                  checked: q === options.quality,
-                  onchange: () => {
-                    chosen = q;
-                    says.textContent = QUALITIES[q];
-                    apply.hidden = q === options.quality;
-                  },
-                }),
-                h('span', {}, `${q[0]!.toUpperCase()}${q.slice(1)}`),
-              ),
-            ),
-          ),
-          says,
-          apply,
-          h('label', { className: 'check' }, h('input', { type: 'checkbox', checked: options.stats, onchange: (e: Event) => options.setStats((e.currentTarget as HTMLInputElement).checked) }), 'Show performance (FPS, frame time)'),
-        ),
-        h(
-          'div',
-          { className: 'seat' },
-          h('button', { type: 'button', className: 'quiet', onclick: (e: Event) => copy(options.link, e.currentTarget as HTMLButtonElement) }, 'Copy my rejoin link'),
-          h('p', { className: 'aside' }, `Opens your own seat on another ${usingTouch() ? 'device' : 'computer'}. Keep it to yourself.`),
-        ),
-      ),
-      controls(options.story),
-      h('div', { className: 'actions' }, h('button', { type: 'button', onclick: options.resume }, 'Back to the room'), leave),
-    ),
-  };
-}
-
 /** The last screen. The paragraphs come one at a time; a click or a key brings them all. */
-export function ending(end: Ending, leave: () => void): HTMLElement {
+export function ending(end: Ending, outcome: Outcome, actions: { play(story: StoryId): void; leave(): void }): HTMLElement {
   const { seconds, clues, of, wrong } = end.stats;
+  const { story, title, left, insights, other } = outcome;
+  const facts: [string, string][] = [
+    [end.won ? 'Out in' : 'Shut in for', minutes(seconds)],
+    ...(end.won && left !== undefined ? [['Time left', minutes(left)] as [string, string]] : []),
+    ['Clues found', `${clues} of ${of}`],
+    ['Strings that held', String(insights)],
+    ['Wrong answers', wrong ? String(wrong) : 'None'],
+  ];
+  // Counts only: friends who have not played yet may read this.
+  const result = [
+    `Mystery Rooms: ${title}`,
+    end.won ? `Escaped in ${minutes(seconds)}${left === undefined ? '' : `, with ${minutes(left)} left`}.` : 'The clock ran out.',
+    `${clues} of ${of} clues, ${plural(insights, 'string')} that held, ${wrong ? plural(wrong, 'wrong answer') : 'no wrong answers'}.`,
+  ].join('\n');
   const beat = 2.4;
   const late = (element: HTMLElement, i: number) => {
     element.style.animationDelay = `${0.9 + i * beat}s`;
@@ -170,13 +80,16 @@ export function ending(end: Ending, leave: () => void): HTMLElement {
       h(
         'footer',
         {},
+        h('dl', { className: 'facts' }, ...facts.map(([what, how]) => h('div', {}, h('dt', {}, what), h('dd', {}, how)))),
         h('ul', { className: 'deeds' }, ...end.deeds.map((d) => h('li', {}, dot(d.color), h('span', {}, h('b', {}, d.name), ` ${didWhat(d)}`)))),
         h(
-          'p',
-          {},
-          `${end.won ? 'Out in' : 'Shut in for'} ${Math.floor(seconds / 60)} min ${seconds % 60} s, with ${clues} of ${of} clues and ${wrong ? plural(wrong, 'wrong answer') : 'no wrong answers'}.`,
+          'div',
+          { className: 'actions' },
+          !end.won && h('button', { type: 'button', className: 'big', onclick: () => actions.play(story) }, 'Try again'),
+          h('button', { type: 'button', className: end.won ? 'big' : 'quiet', onclick: () => actions.play(other.id) }, `Play ${other.title}`),
+          h('button', { type: 'button', className: 'quiet', onclick: (e: Event) => copy(result, e.currentTarget as HTMLButtonElement, 'text') }, 'Copy result'),
+          h('button', { type: 'button', className: 'quiet', onclick: actions.leave }, 'Front page'),
         ),
-        h('button', { type: 'button', className: 'big', onclick: leave }, 'Play again'),
       ),
       end.paragraphs.length,
     ),

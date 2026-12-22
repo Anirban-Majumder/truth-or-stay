@@ -15,6 +15,7 @@ function play(story: StoryId) {
   if (typeof seat === 'string') throw new Error(seat);
   me = seat.id;
   room.receive(me, { t: 'start' });
+  room.receive(me, { t: 'ready' });
 
   const send = (message: ClientMessage) => room.receive(me, message);
   const last = <T extends ServerMessage['t']>(t: T) =>

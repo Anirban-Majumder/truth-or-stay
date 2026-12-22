@@ -2,7 +2,15 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import { PLAYER, STEP } from './shared/constants.ts';
 import type { Box, Layout, Vec3 } from './shared/layout.ts';
 
-export const initPhysics = (): Promise<void> => RAPIER.init();
+let ready: Promise<void> | null = null;
+/** Only ever once: a second start would pull the first one's memory from under a walker. */
+export function initPhysics(): Promise<void> {
+  ready ??= RAPIER.init().catch((error: unknown) => {
+    ready = null;
+    throw error;
+  });
+  return ready;
+}
 
 export type Input = { x: number; z: number; jump: boolean; crouch: boolean };
 

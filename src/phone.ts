@@ -1,4 +1,4 @@
-import { usingTouch } from './touch.ts';
+import { usingPad, usingTouch } from './touch.ts';
 
 /** What a phone or tablet needs from the browser around the game: the whole screen, sideways, and awake. */
 
@@ -31,7 +31,7 @@ let lock: WakeLockSentinel | null = null;
 let asking = false;
 
 async function hold(): Promise<void> {
-  if (!wanted || lock || asking || document.hidden || !usingTouch() || !('wakeLock' in navigator)) return;
+  if (!wanted || lock || asking || document.hidden || !(usingTouch() || usingPad()) || !('wakeLock' in navigator)) return;
   asking = true;
   try {
     const got = await navigator.wakeLock.request('screen');

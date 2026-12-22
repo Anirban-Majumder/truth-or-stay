@@ -5,7 +5,9 @@ import { beam, label } from './fx.ts';
 
 export const PLAYER_COLOURS = [0xe8a317, 0x3fa7d6, 0xd1495b, 0x59cd90, 0xb388eb, 0xf4f1de];
 
-const STANDING = 1.95;
+const STANDING = 2.08;
+/** Metres a second at which the feet of a clip stand still on the floor, or nearly so: exact would look hurried. */
+const STRIDE = { Idle: Infinity, Walk: 0.95, Run: 1.95 };
 const hand = new THREE.Vector3();
 
 /** Another player: where the server last said they are, approached smoothly. */
@@ -18,13 +20,12 @@ export class Avatar {
   private goal = new THREE.Vector3();
   private heading = 0;
   private pace = 0;
-  private walked = 0;
   crouched = false;
   private placed = false;
 
   constructor(name: string, colour: number, torch: boolean) {
     const hex = PLAYER_COLOURS[colour % PLAYER_COLOURS.length]!;
-    this.body = new Character(colour % 2 ? 'casual-f' : 'casual', 'player', hex);
+    this.body = new Character(colour % 2 ? 'player-f' : 'player-m', 'player', hex);
     this.tag = label(name, `#${hex.toString(16).padStart(6, '0')}`, true);
     this.root.add(this.body.root, this.tag);
     if (torch) this.root.add((this.torch = this.makeTorch()));
@@ -69,7 +70,6 @@ export class Avatar {
     position.lerp(this.goal, 1 - Math.exp(-seconds * 11));
     const speed = seconds > 0 ? Math.hypot(position.x - x, position.z - z) / seconds : 0;
     this.pace += (speed - this.pace) * Math.min(1, seconds * 8);
-    this.walked += speed * seconds;
 
     // Cameras face -z at yaw 0, models face +z.
     const body = this.body.root;
@@ -77,29 +77,26 @@ export class Avatar {
     body.rotation.y += Math.atan2(Math.sin(gap), Math.cos(gap)) * Math.min(1, seconds * 12);
 
     if (this.crouched) {
-      this.body.hold('SitDown', 1);
-      // No clip for creeping: a little rise and roll with each step.
-      const creep = Math.min(1, this.pace / 1.2);
-      body.position.y = Math.abs(Math.sin(this.walked * 5)) * 0.035 * creep;
-      body.rotation.z = Math.sin(this.walked * 5) * 0.05 * creep;
+      const creeping = this.pace > 0.2;
+      this.body.play(creeping ? 'Creep' : 'Crouch', false, creeping ? this.pace / 0.95 : 1);
     } else {
-      this.body.play(climbing ? 'Jump' : this.pace > 0.5 ? 'Run' : 'Idle');
-      body.position.y = body.rotation.z = 0;
+      const gait = this.pace > 2.4 ? 'Run' : this.pace > 0.3 ? 'Walk' : 'Idle';
+      this.body.play(climbing ? 'Jump' : gait, false, this.pace / STRIDE[gait] || 1);
     }
     this.body.update(seconds, idle);
 
     const distance = camera.position.distanceTo(position);
     this.tag.visible = distance < 11;
     this.tag.material.opacity = THREE.MathUtils.clamp((11 - distance) / 5, 0, 1);
-    this.tag.position.y += ((this.crouched ? 1.62 : STANDING) - this.tag.position.y) * Math.min(1, seconds * 10);
+    this.tag.position.y += ((this.crouched ? 1.22 : STANDING) - this.tag.position.y) * Math.min(1, seconds * 10);
     if (this.torch) this.aim();
   }
 
   private aim(): void {
     const torch = this.torch!;
-    const fist = this.body.bone('Fist.R');
+    const fist = this.body.bone('Grip');
     if (fist) this.root.worldToLocal(fist.getWorldPosition(hand));
-    else hand.set(0, this.crouched ? 0.6 : 0.9, 0);
+    else hand.set(0, this.crouched ? 0.5 : 0.95, 0);
     torch.position.copy(hand);
     torch.rotation.y = this.heading + Math.PI;
   }

@@ -1,6 +1,8 @@
 import { sfx } from '../audio.ts';
+import { prefs } from '../preferences.ts';
 import type { Board, Clue, Item, Note, ServerMessage, TeamState, Thread } from '../shared/protocol.ts';
-import { isFinger, onInputChange, usingTouch } from '../touch.ts';
+import { cap, input, isFinger, onInputChange, usingPad, usingTouch } from '../touch.ts';
+import { capOf } from './caps.ts';
 import { h, plural } from './dom.ts';
 import { PanZoom, type Point } from './pan.ts';
 import type { Panel } from './panels.ts';
@@ -23,6 +25,7 @@ type Size = { name: string; w: number; h: number };
 const MAX_NOTES = 30;
 const MAX_LINKS = 80;
 const LESSON = 'Drag from the pin of one card to another to tie them with string. If the two explain each other, the team gets a conclusion.';
+const PAD_LESSON = () => `${cap('use')} opens a card. ${cap('tie')} on one card and then on another ties them. If the two explain each other, the team gets a conclusion.`;
 const TOUCH_LESSON = 'Tap a card to read it, hold it to move it. Tie two cards that explain each other, and the team gets a conclusion.';
 /** How long a finger rests on a card before it comes off the board, in milliseconds. */
 const PRESS = 260;
@@ -159,7 +162,7 @@ export class Notebook {
           this.letGo();
           this.tying = on;
           this.mark();
-          if (on) this.say(usingTouch() ? 'Tap the first card. Tying the same two again cuts the string.' : 'Click two cards to tie them. Tie the same two again to cut the string.');
+          if (on) this.say(usingPad() ? `Go to a card and press ${cap('use')}, then to the one it belongs with. Tying the same two again cuts the string.` : usingTouch() ? 'Tap the first card. Tying the same two again cuts the string.' : 'Click two cards to tie them. Tie the same two again to cut the string.');
         },
       },
       'Tie string',
@@ -193,7 +196,7 @@ export class Notebook {
         tie,
         h('button', { type: 'button', className: 'quiet', onclick: () => this.tidy() }, 'Tidy up'),
         h('button', { type: 'button', className: 'quiet carry touch-only', onclick: () => this.showSheet('pockets') }, 'Carried', this.count),
-        h('button', { type: 'button', className: 'mouse-only', onclick: close }, h('kbd', {}, 'N'), 'Back to the room'),
+        h('button', { type: 'button', className: 'mouse-only', onclick: close }, capOf('notebook'), 'Back to the room'),
         h('button', { type: 'button', className: 'touch-only', onclick: close }, 'Close'),
         h('button', { type: 'button', className: 'quiet stop touch-only', onclick: stop }, 'Stop tying'),
       ),
@@ -217,7 +220,13 @@ export class Notebook {
     return {
       root,
       key: (e) => {
-        if (e.key !== 'Escape' || !(this.tying || this.from)) return false;
+        if (e.key !== 'Escape') return false;
+        if (!(this.tying || this.from)) {
+          // On a phone a card lies over the board: that goes first.
+          if (!this.root?.dataset.sheet) return false;
+          this.showSheet('');
+          return true;
+        }
         this.letGo();
         this.mark();
         this.say(this.lesson);
@@ -277,7 +286,7 @@ export class Notebook {
   }
 
   private get lesson(): string {
-    return usingTouch() ? TOUCH_LESSON : LESSON;
+    return { keys: LESSON, touch: TOUCH_LESSON, pad: PAD_LESSON() }[input()];
   }
 
   /** On a phone the reading column opens over the board, with one card or with what the team carries. */
@@ -394,7 +403,7 @@ export class Notebook {
     face.addEventListener('click', tap);
     // Resting on a card reads it, moving on goes back to the chosen one. Never while a note is being written.
     const peek = () => {
-      if (usingTouch() || this.from || this.note(this.selected) || !this.clue(id)) return;
+      if (usingTouch() || (this.from && !usingPad()) || this.note(this.selected) || !this.clue(id)) return;
       this.peeked = id;
       this.paint();
       clearTimeout(this.peekTimer);
@@ -447,7 +456,7 @@ export class Notebook {
       const press = window.setTimeout(() => {
         waiting.abort();
         if (!this.cork || !this.pan?.hold()) return;
-        navigator.vibrate?.(12);
+        if (!prefs.calm) navigator.vibrate?.(12);
         carry(down);
       }, PRESS);
       const give = (e: PointerEvent) => {
@@ -503,6 +512,17 @@ export class Notebook {
       if (finger) tap();
       else this.tieTo(id);
     });
+  }
+
+  /** Moves a card without a pointer, by a share of the board's width. */
+  carry(id: string, dx: number, dy: number): void {
+    const spot = this.board.spots[id];
+    if (!this.cork || !spot) return;
+    const within = (at: number) => Math.min(100, Math.max(0, at));
+    this.board.spots[id] = [within(spot[0] + dx * 30), within(spot[1] + dy * 45)];
+    this.move(id);
+    this.pull(id);
+    this.changed();
   }
 
   /** Where the pointer is on the board, whatever the zoom. */
@@ -664,7 +684,7 @@ export class Notebook {
       this.from = id;
       if (usingTouch()) this.selected = null;
       const name = this.clue(id)?.title;
-      this.say(usingTouch() ? (name ? `"${name}" goes with? Tap the other card.` : 'Now tap the card it belongs with.') : 'Now click the card it belongs with, or press Esc.');
+      this.say(usingPad() ? `${name ? `"${name}"` : 'This'} goes with? Press ${cap('tie')} on the other card, or ${cap('escape')} to stop.` : usingTouch() ? (name ? `"${name}" goes with? Tap the other card.` : 'Now tap the card it belongs with.') : 'Now click the card it belongs with, or press Esc.');
       return this.mark();
     }
     this.from = null;
@@ -829,7 +849,7 @@ export class Notebook {
       h(
         'div',
         { className: 'blank' },
-        h('p', { className: 'mouse-only' }, 'Rest on a card to read it here. Click it to keep it here.'),
+        h('p', { className: 'mouse-only' }, usingPad() ? `Go to a card to read it here. ${cap('use')} keeps it here.` : 'Rest on a card to read it here. Click it to keep it here.'),
         h('p', { className: 'touch-only' }, 'Tap a card to read it here. Hold it to move it.'),
         finds > 0 && h('p', {}, `${plural(finds, 'find')} and ${plural(found, 'conclusion')} so far.`),
       ),

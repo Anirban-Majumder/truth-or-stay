@@ -63,6 +63,8 @@ export class Player {
     // The page's clock runs as fast as the server's. See server.ts.
     await context.addInitScript(([speed, still]) => {
       localStorage.setItem('mr:quality', 'low');
+      // Has read the note before Ward Nine.
+      localStorage.setItem('mr:warned', '1');
       // Shaders are made when they are first needed, not all of them up front.
       const replace = history.replaceState.bind(history);
       history.replaceState = (data, unused, url) => replace(data, unused, url ? `${String(url)}&cold` : url);

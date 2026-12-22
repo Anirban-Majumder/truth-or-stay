@@ -5,6 +5,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { Box, Layout, Motion, Prop, Vec3 } from '../shared/layout.ts';
 import { reachOf, type Reach, type Stance, type Target } from '../shared/reach.ts';
 import { isStatic, isStaticBox } from '../shared/static.ts';
+import { asset } from '../assets.ts';
 import { Actors } from './actors.ts';
 import { aim, rayBox } from './aim.ts';
 import { bakedMeshes, loadBaked } from './baked.ts';
@@ -28,6 +29,9 @@ type Aimed = Target & { id: string; label: string; at: Vec3; size: Vec3; kind: '
 /** Farther than this, nobody can tell that a figure moves only a few times a second. */
 const FAR = 14;
 const radians = THREE.MathUtils.degToRad;
+
+// Models and textures are all loaded by three.js, whoever asks for them.
+THREE.DefaultLoadingManager.setURLModifier(asset);
 
 export class World {
   readonly scene = new THREE.Scene();
@@ -88,7 +92,7 @@ export class World {
     for (const prop of layout.props) {
       if (isStatic(prop, layout)) {
         if (!baked) work.push(this.copy(prop).then((object) => still.push(object)));
-      } else work.push(this.prop(prop));
+      } else work.push(this.prop(prop, still));
     }
     this.atmosphere();
     await Promise.all(work);
@@ -226,7 +230,8 @@ export class World {
     return object;
   }
 
-  private async prop(prop: Prop): Promise<void> {
+  /** The parts of a prop that move. Its casing joins `still`, unless the whole prop comes and goes. */
+  private async prop(prop: Prop, still: THREE.Object3D[]): Promise<void> {
     const whole = await this.copy(prop);
     const motions = this.layout.motions.filter((m) => m.prop === prop.id);
     const parts = new Set<THREE.Object3D>();
@@ -250,7 +255,9 @@ export class World {
     };
     const casing: THREE.Object3D[] = [];
     if (!parts.has(whole)) loose(whole, casing);
-    if (casing.length) group.add(...mergeStatic(casing));
+    const stays = !prop.showIf && !prop.hideIf && prop.model !== 'lightbox';
+    if (stays) still.push(...casing);
+    else if (casing.length) group.add(...mergeStatic(casing));
     for (const part of parts) {
       const pieces: THREE.Object3D[] = [];
       loose(part, pieces);

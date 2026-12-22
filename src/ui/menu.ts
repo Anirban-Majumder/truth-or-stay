@@ -1,12 +1,17 @@
 import type { PlayerInfo, StoryCard, StoryId } from '../shared/protocol.ts';
 import { Chat, type Line } from './chat.ts';
+import { credits } from './credits.ts';
 import { copy, dot, drawing, h } from './dom.ts';
+import { howto } from './howto.ts';
+import { past, tell } from './record.ts';
+import { settings } from './settings.ts';
+import { sheet } from './sheet.ts';
 import './viewport.ts';
 
 /** What the front page says about each room. The full synopsis comes from the server in the lobby. */
-const ROOMS = {
-  circus: { title: 'The Last Act', pitch: 'Closing night at the circus. The ringmaster has vanished, and so have the takings. You are the suspects.', minutes: 45 },
-  ward: { title: 'Ward Nine', pitch: 'The sanatorium burned down in 1962. One ward did not. The beds are made, and the night nurse is still on duty.', minutes: 50 },
+export const ROOMS = {
+  circus: { title: 'The Last Act', pitch: 'Closing night at the circus.', more: 'The ringmaster has vanished, and so have the takings. You are the suspects.', minutes: 45 },
+  ward: { title: 'Ward Nine', pitch: 'The sanatorium burned down in 1962.', more: 'One ward did not. The beds are made, and the night nurse is still on duty.', minutes: 50 },
 } as const;
 
 // An empty ring, a spotlight, and the hat of the man who should be in it.
@@ -18,11 +23,14 @@ const posterArt = `<path d="M0 0h420v190H0z" fill="#7d1713"/>
 <g fill="#221b14"><ellipse cx="210" cy="158" rx="40" ry="7"/><path d="M186 156l-5-46q29-9 58 0l-5 46q-24 6-48 0z"/></g><path d="M185 143q25 7 50 0l1-9q-26 6-52 0z" fill="#a0221d"/>
 <path d="M262 160l58-9" stroke="#221b14" stroke-width="4" stroke-linecap="round"/><path d="M262 160l9-1.500" stroke="#fff3cf" stroke-width="4" stroke-linecap="round"/>`;
 
+/** Only shown on a phone held upright. */
+const turnNote = () => h('p', { className: 'turn-note' }, h('i', { 'aria-hidden': 'true' }), 'The rooms are wide. Turn your phone on its side to play.');
+
 export function menu(options: {
   code: string;
   error: string;
-  /** Offered when this browser holds a seat that is open somewhere else. */
-  reclaim?(): void;
+  /** A way on from the error. */
+  remedy?: { label: string; run(): void } | undefined;
   create(story: StoryId, name: string): void;
   join(code: string, name: string): void;
 }): HTMLElement {
@@ -46,6 +54,8 @@ export function menu(options: {
     if (who) options.create(story, who);
   };
   const nameLabel = h('span', {}, 'You are');
+  const history = { circus: tell(past('circus')), ward: tell(past('ward')) };
+  const link = (text: string, run: () => void) => h('button', { type: 'button', className: 'link', onclick: run }, text);
 
   const poster = h(
     'article',
@@ -53,16 +63,17 @@ export function menu(options: {
     h('p', { className: 'house' }, 'Marigold Circus'),
     h('h2', {}, ROOMS.circus.title),
     drawing('0 0 420 190', posterArt),
-    h('p', { className: 'pitch' }, ROOMS.circus.pitch),
-    h('p', { className: 'terms' }, h('b', {}, `${ROOMS.circus.minutes} minutes`), h('span', {}, '1 to 6 players'), h('span', {}, 'A fair puzzle. Start here.')),
-    h('button', { type: 'button', onclick: open('circus') }, 'Open this room'),
+    h('p', { className: 'pitch' }, ROOMS.circus.pitch, h('span', { className: 'rest' }, ` ${ROOMS.circus.more}`)),
+    h('p', { className: 'terms' }, h('b', {}, `${ROOMS.circus.minutes} minutes`), h('span', {}, '1 to 6 players'), h('span', {}, history.circus ? 'A fair puzzle.' : 'A fair puzzle. Start here.'), h('span', {}, 'Best played with sound.')),
+    history.circus && h('p', { className: 'history' }, history.circus),
+    h('button', { type: 'button', 'aria-label': `Open this room: ${ROOMS.circus.title}`, onclick: open('circus') }, 'Open this room'),
   );
   const chart = h(
     'article',
     { className: 'chart' },
     h('p', { className: 'house' }, "St Orsola's Sanatorium"),
     h('h2', {}, ROOMS.ward.title),
-    h('p', { className: 'pitch' }, ROOMS.ward.pitch),
+    h('p', { className: 'pitch' }, ROOMS.ward.pitch, h('span', { className: 'rest' }, ` ${ROOMS.ward.more}`)),
     h(
       'dl',
       {},
@@ -70,18 +81,28 @@ export function menu(options: {
         ['Length of stay', `${ROOMS.ward.minutes} minutes`],
         ['Visitors', '1 to 6 players'],
         ['Condition', 'Harder, and frightening'],
+        ['Advice', 'Best played with sound'],
+        ...(history.ward ? [['History', history.ward]] : []),
       ].flatMap(([k, v]) => [h('dt', {}, k!), h('dd', {}, v!)]),
     ),
-    h('button', { type: 'button', onclick: open('ward') }, 'Open this room'),
+    h('button', { type: 'button', 'aria-label': `Open this room: ${ROOMS.ward.title}`, onclick: open('ward') }, 'Open this room'),
   );
 
   return h(
     'main',
     { className: `screen front${invited ? ' invited' : ''}` },
+    turnNote(),
     h(
       'header',
       {},
       h('div', {}, h('h1', {}, h('span', {}, 'Mystery'), ' ', h('span', {}, 'Rooms')), h('p', { className: 'lede' }, 'Search a locked room with your friends, work out what happened there, and leave before the clock runs out.')),
+      h(
+        'nav',
+        { className: 'more', 'aria-label': 'About the game' },
+        link('How to play', () => sheet(howto)),
+        link('Settings', () => sheet((close) => settings({ close }))),
+        link('Credits', () => sheet(credits)),
+      ),
       h(
         'form',
         {
@@ -104,8 +125,8 @@ export function menu(options: {
         'p',
         { className: 'error', role: 'alert' },
         options.error,
-        options.reclaim && ' ',
-        options.reclaim && h('button', { type: 'button', onclick: options.reclaim }, 'Take my seat here'),
+        options.remedy && ' ',
+        options.remedy && h('button', { type: 'button', onclick: options.remedy.run }, options.remedy.label),
       ),
     h('div', { className: 'rooms' }, poster, chart),
   );
@@ -140,6 +161,7 @@ export function lobby(options: {
     root: h(
       'main',
       { className: 'screen lobby' },
+      turnNote(),
       h('div', { className: 'about-room' }, h('h1', {}, story.title), h('p', { className: 'synopsis' }, story.synopsis), actions),
       h(
         'div',

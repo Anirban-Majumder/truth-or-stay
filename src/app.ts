@@ -1,18 +1,31 @@
-import { setTension, sfx, startAmbience, stopAmbience, unlockAudio } from './audio.ts';
+import { duck, setTension, sfx, startAmbience, stopAmbience, unlockAudio } from './audio.ts';
+import { updated } from './build.ts';
+import { guardBack } from './back.ts';
 import type { Game } from './game.ts';
 import { Net } from './net.ts';
 import { fillScreen, homeScreenTip, stayAwake } from './phone.ts';
+import { another, whenSeen } from './picture.ts';
 import { LAYOUTS } from './shared/layouts/index.ts';
 import type { Vec3 } from './shared/layout.ts';
-import type { Clue, Ending, ServerMessage, Stance, StoryCard, TeamState } from './shared/protocol.ts';
-import { onInputChange, usingTouch } from './touch.ts';
+import type { Clue, Ending, ServerMessage, Stance, StoryCard, StoryId, TeamState } from './shared/protocol.ts';
+import { Pad } from './pad.ts';
+import { means, onPref, prefs, type Action } from './preferences.ts';
+import { patrolAt } from './shared/patrol.ts';
+import { input, onInputChange, usingTouch } from './touch.ts';
 import type { Line } from './ui/chat.ts';
+import { Coach, type Tip } from './ui/coach.ts';
+import { past } from './ui/record.ts';
 import { Hud } from './ui/hud.ts';
-import { lobby, menu, type Lobby } from './ui/menu.ts';
+import { loading, type Loading, type Progress } from './ui/loading.ts';
+import { lobby, menu, ROOMS, type Lobby } from './ui/menu.ts';
 import { Notebook } from './ui/notebook.ts';
+import { contentNote, notice, trouble, warned } from './ui/notice.ts';
 import { dialogue, lockPanel, type LockPanel, type Panel } from './ui/panels.ts';
 import { reader } from './ui/reading.ts';
-import { ending, intro, loading, pause } from './ui/screens.ts';
+import { keep } from './ui/record.ts';
+import { ending, intro } from './ui/screens.ts';
+import { settings } from './ui/settings.ts';
+import { sheet } from './ui/sheet.ts';
 
 type Message<T extends ServerMessage['t']> = Extract<ServerMessage, { t: T }>;
 type Welcome = Message<'welcome'>;
@@ -20,16 +33,31 @@ type Kind = 'intro' | 'read' | 'talk' | 'lock' | 'notebook' | 'menu';
 type Open = { kind: Kind; panel: Panel; clue?: Clue };
 
 const seatKey = (code: string) => `mr:seat:${code}`;
-/** Thumbs and mice each keep their own speed. */
-const speedKey = () => (usingTouch() ? 'mr:sensitivity-touch' : 'mr:sensitivity');
-const speed = () => Number(localStorage.getItem(speedKey())) || 1;
 /** A phone that was away this long comes back on a fresh line. */
 const AWAY_MS = 8000;
+/** When this tab lost its picture lately: see picture.ts. */
+const LOST = 'mr:lost';
 /** Seconds left at which the music starts to press. */
 const NERVOUS = 600;
+/** Without a connection for this long, the player is told what else can be done. */
+const LOST_MS = 45_000;
+
+/** Whether this browser can draw at all. */
+async function canDraw(): Promise<boolean> {
+  const context = document.createElement('canvas').getContext('webgl2');
+  context?.getExtension('WEBGL_lose_context')?.loseContext();
+  if (context) return true;
+  const { gpu } = navigator as { gpu?: { requestAdapter(): Promise<unknown> } };
+  return !!(await gpu?.requestAdapter().catch(() => null));
+}
+const NO_DRAWING = 'It needs WebGPU or WebGL 2. Try a current Chrome, Edge, Firefox or Safari, and switch on hardware acceleration in its settings.';
 
 const typing = (target: EventTarget | null): target is HTMLElement =>
   target instanceof HTMLTextAreaElement || (target instanceof HTMLInputElement && !['radio', 'checkbox', 'range'].includes(target.type));
+
+const TAUGHT = 'mr:taught';
+/** Tips are for whoever has never finished a room, and has not waved them away. */
+const taught = (): boolean => !!(localStorage.getItem(TAUGHT) || past('circus') || past('ward'));
 
 /** What decides how the room looks: the team's flags, and `clue:<id>` for papers that leave their place once found. */
 const sights = (team: TeamState): string[] => [...team.flags, ...team.clues.map((clue) => `clue:${clue.id}`)];
@@ -48,19 +76,27 @@ export class App {
   private lobby: Lobby | null = null;
   private game: Game | null = null;
   private building: Promise<void> | null = null;
-  private progress = 'Fetching the room';
-  private wait: ReturnType<typeof loading> | null = null;
+  private progress: Progress = { step: 'Fetching the room', done: 0 };
+  private wait: Loading | null = null;
+  /** Runs while the connection is gone. */
+  private lost = 0;
+  /** What is said about a lost connection or a new version, while it is open. */
+  private told: Panel | null = null;
   private hud: Hud | null = null;
   private screen: HTMLElement | null = null;
   /** Panels on screen. Only the last one shows; the board and the menu open over a lock without losing it. */
   private panels: Open[] = [];
   private finds: Clue[] = [];
   private notebook: Notebook;
-  private walkedFrom: Vec3 | null = null;
   private looking = false;
   private introduced = false;
   private ended = false;
   private pulse = 0;
+  private coach: Coach | null = null;
+  private coaching = 0;
+  /** When his footsteps were last written on the screen. */
+  private stepped = 0;
+  readonly pad: Pad;
   private invited = new URLSearchParams(location.search).get('room')?.toUpperCase().slice(0, 5) ?? '';
 
   constructor(stage: HTMLElement, ui: HTMLElement) {
@@ -72,6 +108,7 @@ export class App {
       status: (connected) => {
         this.hud?.setOffline(!connected);
         this.lobby?.setOffline(!connected);
+        if (!connected && !this.lost) this.lost = window.setTimeout(() => this.stranded(), LOST_MS);
       },
       failed: () => this.front('The game server does not answer. Wait a moment and try again.'),
     });
@@ -83,6 +120,13 @@ export class App {
       },
       link: (a, b) => this.net.send({ t: 'link', a, b }),
       unread: (count) => this.hud?.unread(count),
+    });
+    this.pad = new Pad({
+      drive: () => (this.hud && !this.ended ? this.game : null),
+      scope: () => this.top?.panel.root ?? this.screen,
+      act: (action) => void this.act(action),
+      quiet: () => this.noTips(),
+      carry: (card, dx, dy) => this.notebook.carry(card, dx, dy),
     });
     // Registered before the game's own listeners, so that a key which closes a panel is not also used in the room.
     window.addEventListener('keydown', (e) => {
@@ -96,16 +140,17 @@ export class App {
     });
     // An iPhone only allows sound once the finger has left the glass, and takes it back after a call or a lock.
     for (const type of ['pointerup', 'touchend'] as const) window.addEventListener(type, () => usingTouch() && unlockAudio());
-    onInputChange((touch) => {
-      this.game?.setSensitivity(speed());
+    onPref((name) => name === 'stats' && this.game?.showStats(prefs.stats));
+    onInputChange(() => {
       // Nobody holds a crouch key yet, so standing up here could get somebody caught.
-      if (!touch && this.round.phase === 'gone') this.game?.setLow(false);
+      if (input() === 'keys' && this.round.phase === 'gone') this.game?.setLow(false);
       this.showFree();
     });
     let left = 0;
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) left = Date.now();
       else if (usingTouch()) this.net.wake(Date.now() - left > AWAY_MS);
+      if (!document.hidden && !this.room) void this.checkVersion();
     });
     // Nothing is drawn in a hidden tab, so the walker stood still there while his round went on.
     document.addEventListener('visibilitychange', () => {
@@ -121,25 +166,69 @@ export class App {
     const kept = this.invited && localStorage.getItem(seatKey(this.invited));
     const token = linked || tab || kept;
     if (this.invited && token) {
-      this.showScreen(loading('', 'Finding your seat').root);
+      this.showScreen(loading('', { step: 'Finding your seat', done: 0 }).root);
       this.net.send({ t: 'resume', code: this.invited, token, takeover: !!(linked || tab) });
-    } else this.front('');
+    } else {
+      // From the last screen of another game.
+      const next = new URLSearchParams(location.search).get('play');
+      const name = localStorage.getItem('mr:name');
+      if (next) history.replaceState(null, '', location.pathname + (location.search.includes('webgl') ? '?webgl' : ''));
+      this.front('');
+      if (name && (next === 'circus' || next === 'ward')) this.create(next, name);
+    }
+  }
+
+  /** Opens a room, after a word about Ward Nine to those who have not seen it. */
+  private create(story: StoryId, name: string): void {
+    const go = () => void this.net.send({ t: 'create', story, name });
+    if (story !== 'ward' || warned()) return go();
+    sheet((close) =>
+      contentNote(() => {
+        close();
+        go();
+      }, close),
+    );
   }
 
   // Screens
 
-  private front(error: string, reclaim?: () => void): void {
+  private front(error: string, remedy?: { label: string; run(): void }): void {
     this.showScreen(
       menu({
         code: this.invited,
         error,
-        ...(reclaim && { reclaim }),
-        create: (story, name) => this.net.send({ t: 'create', story, name }),
+        remedy,
+        create: (story, name) => this.create(story, name),
         join: (code, name) => this.net.send({ t: 'join', code, name }),
       }),
     );
     // Fetched while people read, so the room builds sooner.
-    void import('./game.ts').catch(() => {});
+    void Promise.all([import('./game.ts'), import('./physics.ts').then(({ initPhysics }) => initPhysics())]).catch(() => {});
+    const { screen } = this;
+    void canDraw().then((can) => !can && !error && this.screen === screen && this.front(`This browser cannot draw the rooms. ${NO_DRAWING}`));
+  }
+
+  /** A tab that stayed open keeps the old game, which may not get on with a new server. */
+  private async checkVersion(): Promise<void> {
+    if (this.told || this.ended || !(await updated())) return;
+    if (!this.room) return this.front('The game has been updated since you opened this page.', { label: 'Reload', run: () => location.reload() });
+    this.tell('The game has been updated', 'Reload to go on with the new version. Your seat, your notes and your place are kept, but the clock runs on.', 'Not now');
+  }
+
+  /** The connection has been gone for a while. */
+  private stranded(): void {
+    this.tell('No way back yet', 'The connection has been gone for a while, and the game keeps trying. Your seat is kept. Look at your network, or reload the page.', 'Keep trying');
+  }
+
+  /** Says something over the room. In the lobby the page itself already says what is wrong. */
+  private tell(title: string, text: string, stay: string): void {
+    if (!this.hud || this.ended) return;
+    if (this.told) this.close(this.told);
+    const reload: [string, () => void] = ['Reload', () => location.reload()];
+    const go: [string, () => void] = [stay, () => this.close(panel)];
+    const panel: Panel = { ...notice(title, text, stay === 'Not now' ? [reload, go] : [go, reload]), dispose: () => void (this.told = null) };
+    this.open({ kind: 'menu', panel });
+    this.told = panel;
   }
 
   private showScreen(screen: HTMLElement | null): void {
@@ -170,14 +259,16 @@ export class App {
     localStorage.removeItem(seatKey(code));
   }
 
-  private leave(): void {
+  /** Gives the seat up, and opens another room at once when asked to. */
+  private leave(play?: StoryId): void {
     const room = this.room;
     if (room) {
       this.room = null;
       this.net.send({ t: 'leave' });
       this.forget(room.code);
     }
-    location.href = location.pathname + (location.search.includes('webgl') ? '?webgl' : '');
+    const query = [play && `play=${play}`, location.search.includes('webgl') && 'webgl'].filter(Boolean).join('&');
+    location.href = location.pathname + (query && `?${query}`);
   }
 
   // What the server says
@@ -245,6 +336,7 @@ export class App {
       case 'ping':
         game?.ping(message.at, message.color, message.from);
         sfx('ping', { at: message.at });
+        if (message.from === room.players.find((p) => p.id === room.you.id)?.name) this.learned('point');
         break;
       case 'talk':
         this.talk(message);
@@ -255,6 +347,7 @@ export class App {
       case 'result': {
         const lock = this.panels.map((p) => p.panel).find((p): p is LockPanel => 'result' in p && (p as LockPanel).id === message.lock);
         lock?.result(message, this.here(message.jammedUntil) - performance.now());
+        if (message.ok || !message.hunch) hud?.captions.hear(message.ok ? 'unlock' : 'refused');
         break;
       }
       case 'read':
@@ -263,6 +356,7 @@ export class App {
         break;
       case 'linked':
         this.notebook.linked(message);
+        this.learned('tie');
         sfx(message.ok ? 'reveal' : 'page');
         break;
       case 'patrol':
@@ -273,10 +367,14 @@ export class App {
         room.stance = message.stance;
         this.closeAll();
         game?.caught(message.stance);
+        this.pad.rumble(1, 500);
         hud?.caught(message.seconds);
         break;
       case 'fx':
         game?.fx(message);
+        hud?.captions.hear(message.name, message.at);
+        if (message.name === 'boom') this.pad.rumble(1, 700);
+        else if (message.name === 'thump') this.pad.rumble(0.6, 160);
         break;
       case 'end':
         this.finish(message.ending);
@@ -286,7 +384,11 @@ export class App {
 
   private updateTeam(room: Welcome, team: Welcome['team']): void {
     const opened = team.flags.some((f) => f.startsWith('open:') && !room.team.flags.includes(f));
-    if (opened) sfx('drawer');
+    if (opened) {
+      sfx('drawer');
+      this.hud?.captions.hear('unlock');
+    }
+    if (opened || team.clues.length > room.team.clues.length || team.items.length > room.team.items.length) this.coach?.progress(performance.now() / 1000);
     room.team = team;
     this.game?.setFlags(sights(team));
     this.hud?.setItems(team.items);
@@ -295,9 +397,11 @@ export class App {
 
   private setRound(phase: Message<'patrol'>['phase'], since: number): void {
     this.round = { phase, since };
-    if (phase === 'gone' && !usingTouch()) this.game?.setLow(false);
+    if (phase === 'gone' && input() === 'keys') this.game?.setLow(false);
     this.game?.patrol(phase, performance.now() - since);
     this.hud?.patrol(phase);
+    const from = this.game?.world.layout.patrol?.path[0];
+    if (phase === 'bell' && from && performance.now() - since < 3000) this.hud?.captions.hear('handbell', from);
     this.feelTheClock();
   }
 
@@ -315,7 +419,8 @@ export class App {
     if (code && (error.reason === 'bad' || error.reason === 'missing')) this.forget(code);
     // The seat this browser remembers is taken: by another tab, or by the one that crashed a moment ago.
     const kept = error.reason === 'seat' && !this.room && code ? localStorage.getItem(seatKey(code)) : null;
-    if (this.room || error.reason === 'missing') {
+    const had = this.room;
+    if (had || error.reason === 'missing') {
       this.teardown();
       this.chat = [];
       this.introduced = false;
@@ -324,14 +429,25 @@ export class App {
     }
     this.room = null;
     if (kept) {
-      this.front('You have a seat in this room, but it is in use. Is it open in another tab? You can take it over, or join as somebody new.', () =>
-        this.net.send({ t: 'resume', code, token: kept, takeover: true }),
+      this.front('You have a seat in this room, but it is in use. Is it open in another tab? You can take it over, or join as somebody new.', {
+        label: 'Take my seat here',
+        run: () => this.net.send({ t: 'resume', code, token: kept, takeover: true }),
+      });
+    } else if (error.reason === 'missing') {
+      this.front(
+        had
+          ? 'The server has closed this room, so there is no way back into it. You can open a new one below.'
+          : `${error.message} Look at it again, or ask for a new one: a room closes half an hour after its game.`,
       );
     } else this.front(error.message);
   }
 
   private welcome(message: Welcome): void {
+    const back = !!this.room;
     this.room = message;
+    clearTimeout(this.lost);
+    this.lost = 0;
+    if (this.told) this.close(this.told);
     this.hearClock(message.now);
     this.round = { phase: 'gone', since: 0 };
     this.invited = message.code;
@@ -346,30 +462,54 @@ export class App {
       void this.build(message.story).catch(() => {});
     } else if (message.phase === 'playing') void this.enter();
     else if (!this.ended) this.finish(message.ending!);
+    // The server went away and came back, perhaps with a new version.
+    if (back) return void this.checkVersion();
+    if (message.story.id === 'ward' && !message.ending && !warned()) {
+      const leave = () => this.leave();
+      sheet((close) => contentNote(close, leave, 'Leave'), leave);
+    }
   }
 
   // The room
 
-  private report(step: string): void {
-    this.progress = step;
-    this.wait?.step(step);
+  private report(step: string, done: number, creep = false): void {
+    // Never backwards, and once the long last step has begun it stays.
+    if (this.progress.creep) return;
+    this.progress = { step, done: Math.max(done, this.progress.done), creep };
+    this.wait?.show(this.progress);
   }
 
   /** Builds the room behind the lobby, so starting is instant. */
   private build(story: StoryCard): Promise<void> {
     if (this.building) return this.building;
     let building: Promise<void> | null = null;
+    this.progress = { step: 'Fetching the room', done: 0.03 };
     building = (async () => {
-      this.report('Fetching the room');
       const [{ Game }, { initPhysics }] = await Promise.all([import('./game.ts'), import('./physics.ts')]);
+      this.report('Fetching the room', 0.14);
       await initPhysics();
       await Promise.all(['Rye', 'Special Elite', 'Caveat'].map((font) => document.fonts.load(`32px "${font}"`)));
-      this.report('Moving the furniture in');
+      this.report('Moving the furniture in', 0.22);
+      const { followFiles } = await import('./ui/files.ts');
+      let quiet = 0;
+      const unfollow = followFiles(
+        (done, all) => {
+          clearTimeout(quiet);
+          if (this.building === building) this.report('Moving the furniture in', 0.22 + 0.48 * (done / Math.max(all, 12)));
+        },
+        // More files may follow at once. After the last one the graphics card gets everything ready, which cannot be measured.
+        () => {
+          clearTimeout(quiet);
+          quiet = window.setTimeout(() => this.building === building && this.report('Lighting the lamps. This is the longest part.', 0.7, true), 250);
+        },
+      );
       const game = await Game.create(this.stage, LAYOUTS[story.id], {
         point: (target) => this.hud?.point(target),
         use: (target) => {
           if (target.reach !== 'ok' && target.reach !== 'low') return;
-          this.hud?.learned('use');
+          this.learned('use');
+          if (target.id === 'pip' || target.id === 'agnes') this.learned('ask');
+          this.hud?.pressed();
           this.net.send(target.kind === 'npc' ? { t: 'talk', npc: target.id } : { t: 'use', id: target.id });
         },
         move: (stance) => this.moved(stance),
@@ -379,36 +519,76 @@ export class App {
         },
         missed: (target) => this.hud?.missed(target),
         low: (on) => this.hud?.thumbs.setLow(on),
+        lost: () => this.building === building && this.pictureLost(),
+      }).finally(() => {
+        clearTimeout(quiet);
+        unfollow();
       });
       // The player may have left while this was going on, and may even be building another room by now.
       if (this.building !== building) return game.dispose();
-      game.setSensitivity(speed());
       // Never switched off here, so that ?stats keeps working.
-      if (localStorage.getItem('mr:stats') === '1') game.showStats(true);
+      if (prefs.stats) game.showStats(true);
       this.game = game;
     })().catch((error: unknown) => {
       if (this.building !== building) throw error;
       this.building = null;
-      if (this.room?.phase === 'playing') this.showScreen(loading('This room could not be drawn', 'It needs a browser with WebGPU or WebGL 2. Try a current Chrome, Edge or Firefox, then reload to take your seat back.').root);
+      if (this.room?.phase === 'playing') void this.unbuilt();
       throw error;
     });
     this.building = building;
     return building;
   }
 
+  /** Says why there is no room to be seen, as far as that can be told. */
+  private async unbuilt(): Promise<void> {
+    const [title, text] = (await updated())
+      ? ['The game has been updated', 'This page is still the old version. Reload to go on: your seat is kept.']
+      : (await canDraw())
+        ? ['The room did not arrive', 'Part of it was lost on the way. Look at your connection and try again: your seat is kept.']
+        : ['This browser cannot draw the room', `${NO_DRAWING} Your seat is kept meanwhile.`];
+    if (this.room?.phase !== 'playing') return;
+    this.showScreen(
+      trouble(title!, text!, [
+        ['Try again', () => location.reload()],
+        ['Leave the room', () => this.leave()],
+      ]),
+    );
+  }
+
+  /** Drawing starts afresh with the page, and the seat is kept. Whoever is in another app sees it on coming back. */
+  private pictureLost(): void {
+    whenSeen(() => {
+      if (this.room?.phase !== 'playing' || this.ended) return;
+      const { kept, often } = another(sessionStorage.getItem(LOST), Date.now());
+      sessionStorage.setItem(LOST, kept);
+      if (!often) return location.reload();
+      this.showScreen(
+        trouble('The picture keeps getting lost', 'Your device is short of graphics memory. Close other apps, or play with lighter graphics. Your seat is kept.', [
+          ['Try again', () => location.reload()],
+          [
+            'Lighter graphics',
+            () => {
+              localStorage.setItem('mr:quality', 'low');
+              location.reload();
+            },
+          ],
+        ]),
+      );
+    });
+  }
+
   private moved(stance: Stance): void {
     if (this.room?.phase !== 'playing') return;
     this.room.stance = stance;
     this.hud?.setCrouched(stance.crouch);
-    this.walkedFrom ??= stance.p;
-    if (Math.hypot(stance.p[0] - this.walkedFrom[0], stance.p[2] - this.walkedFrom[2]) > 1.2) this.hud?.learned('move');
+    this.watch(stance);
     this.net.send({ t: 'move', ...stance });
   }
 
   /** Into the room: at the start, or back to it after dropping out. */
   private async enter(): Promise<void> {
     if (!this.game) {
-      this.wait = loading(this.room!.story.title, this.progress);
+      this.wait = loading(this.room!.story.title, this.progress, this.room!.story.id);
       this.showScreen(this.wait.root);
     }
     try {
@@ -429,18 +609,23 @@ export class App {
         menu: () => this.toggleMenu(),
         chat: () => this.hud?.chat.open(),
         point: () => this.point(),
+        noTips: () => this.noTips(),
         say: (text: string) => {
           if (!this.net.send({ t: 'chat', text })) this.hud?.toast('Not sent. The connection is down.');
         },
       };
       this.hud = new Hud(room.code, room.story.id, this.chat, actions, game);
       this.ui.prepend(this.hud.root);
+      this.unguard = guardBack(() => this.back());
       stayAwake(true);
       // Back after a reload in the middle of a round: stay down.
-      if (usingTouch()) game.setLow(room.stance.crouch);
+      if (input() !== 'keys') game.setLow(room.stance.crouch);
       startAmbience(room.story.id);
       game.start();
+      this.net.send({ t: 'ready' });
       this.pulse = window.setInterval(() => this.feelTheClock(), 5000);
+      this.coaching = window.setInterval(() => this.prompt(), 250);
+      if (!taught()) this.coach = new Coach(performance.now() / 1000);
     }
     const { hud } = this;
     game.place(room.stance);
@@ -462,7 +647,6 @@ export class App {
         kind: 'intro',
         panel: intro(room.story, () => {
           this.close();
-          hud.teach();
           void fillScreen();
           const tip = homeScreenTip();
           if (tip) hud.toast(tip);
@@ -530,7 +714,8 @@ export class App {
 
   /** Without a panel the mouse should be looking around. When the browser let go of it, say how to go on. */
   private showFree(): void {
-    this.hud?.setFree(!this.looking && !usingTouch() && !this.panels.length && this.room?.phase === 'playing', this.panels.length > 0);
+    duck(this.top?.kind === 'talk' || this.top?.kind === 'read');
+    this.hud?.setFree(!this.looking && input() === 'keys' && !this.panels.length && this.room?.phase === 'playing', this.panels.length > 0, this.top?.kind);
   }
 
   /** Opens the next find, unless something else is open. */
@@ -575,40 +760,23 @@ export class App {
   private toggleNotebook(): void {
     if (this.top?.kind === 'notebook') return this.close();
     sfx('page');
-    this.hud?.learned('board');
+    this.learned('board');
     this.open({ kind: 'notebook', panel: this.notebook.open(() => this.close()) });
   }
 
   private toggleMenu(): void {
     if (this.top?.kind === 'menu') return this.close();
     const room = this.room!;
-    void import('./game.ts').then(({ quality }) => {
-      if (!this.hud || this.ended) return;
-      this.open({
-        kind: 'menu',
-        panel: pause({
-          story: room.story,
-          link: `${location.origin}${location.pathname}?room=${room.code}&seat=${room.you.token}`,
-          quality: quality(),
-          sensitivity: speed(),
-          setSensitivity: (value) => {
-            localStorage.setItem(speedKey(), String(value));
-            this.game?.setSensitivity(value);
-          },
-          setQuality: (value) => {
-            // Lights and shadows are set up once, so this reloads and takes the same seat.
-            localStorage.setItem('mr:quality', value);
-            location.reload();
-          },
-          stats: localStorage.getItem('mr:stats') === '1',
-          setStats: (on) => {
-            localStorage.setItem('mr:stats', on ? '1' : '0');
-            this.game?.showStats(on);
-          },
-          resume: () => this.close(),
-          leave: () => this.leave(),
-        }),
-      });
+    this.open({
+      kind: 'menu',
+      panel: settings({
+        room: { story: room.story, link: `${location.origin}${location.pathname}?room=${room.code}&seat=${room.you.token}`, leave: () => this.leave() },
+        close: () => {
+          this.close();
+          // The back gesture leaves the full screen before it gets here.
+          void fillScreen();
+        },
+      }),
     });
   }
 
@@ -619,7 +787,7 @@ export class App {
 
   /** True when the key was used here and the room must not see it. */
   private key(e: KeyboardEvent): boolean {
-    if (!this.hud || this.ended || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return false;
+    if (!this.hud || this.ended || document.querySelector('dialog[open]') || e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return false;
     const { top } = this;
     if (typing(e.target)) {
       if (e.key !== 'Escape') return false;
@@ -637,19 +805,80 @@ export class App {
       }
       if (e.key === 'Tab') return this.wrapFocus(top.panel.root, e.shiftKey);
       if (top.kind === 'intro' || top.kind === 'read' || e.repeat) return false;
-      if (e.code === 'KeyN') this.toggleNotebook();
-      else if (e.code === 'KeyM') this.toggleMenu();
-      else return false;
-      return true;
+      return (['notebook', 'menu'] as const).some((action) => e.code !== 'Enter' && means(e.code, action) && this.act(action));
     }
+    // Tab must not wander off to whatever can have the focus, even when it is not bound to anything.
     if (e.repeat) return e.code === 'Tab';
-    if (e.code === 'KeyN' || e.code === 'Tab') this.toggleNotebook();
-    else if (e.code === 'KeyM') this.toggleMenu();
-    else if (e.code === 'KeyT' || e.key === 'Enter') this.hud.chat.open();
-    else if (e.code === 'KeyQ') this.point();
-    else if (e.code === 'KeyF' && this.room?.story.id === 'ward') this.game?.toggleTorch();
+    if (e.key === 'Backspace' && this.coach) this.noTips();
+    else if (!(['notebook', 'menu', 'chat', 'point', 'torch'] as const).some((action) => means(e.code, action) && this.act(action))) return e.code === 'Tab';
+    return true;
+  }
+
+  /** The back gesture of a phone: out of a field, then out of the panel, and from the room into the menu. */
+  private back(): void {
+    const dialog = document.querySelector<HTMLDialogElement>('dialog[open]');
+    if (dialog) return dialog.close();
+    const { activeElement } = document;
+    if (typing(activeElement)) return activeElement.blur();
+    if (this.top) this.key(new KeyboardEvent('keydown', { key: 'Escape' }));
+    else if (!this.ended) this.toggleMenu();
+  }
+  private unguard: (() => void) | null = null;
+
+  /** What a key or a button of the controller asks for. False when it means nothing here. */
+  private act(action: Action): boolean {
+    const { top, hud } = this;
+    if (!hud || this.ended || top?.kind === 'intro' || top?.kind === 'read') return false;
+    if (action === 'notebook') this.toggleNotebook();
+    else if (action === 'menu') this.toggleMenu();
+    else if (top) return false;
+    else if (action === 'chat') hud.chat.open();
+    else if (action === 'point') this.point();
+    else if (action === 'torch' && this.room?.story.id === 'ward') this.game?.toggleTorch();
     else return false;
     return true;
+  }
+
+  // Tips: see ui/coach.ts
+
+  private learned(tip: Tip): void {
+    this.coach?.learned(tip, performance.now() / 1000);
+  }
+
+  private noTips(): void {
+    if (!this.coach) return;
+    localStorage.setItem(TAUGHT, '1');
+    this.coach = null;
+    this.hud?.tip(null);
+  }
+
+  /** Learns from every move what needs no more words. */
+  private watch({ p, yaw, crouch }: Stance): void {
+    if (this.last && p[1] - this.last[1] > 0.12) this.learned('jump');
+    this.last = p;
+    this.coach?.moved(p, yaw, crouch, performance.now() / 1000);
+  }
+  private last: Vec3 | null = null;
+
+  /** Four times a second: the tip that fits this moment, and his footsteps for those who cannot hear them. */
+  private prompt(): void {
+    const { hud, game, room } = this;
+    if (!hud || !game || !room || this.ended) return;
+    if (this.coach && !this.panels.length) {
+      const { clues } = room.team;
+      hud.tip(
+        this.coach.tick(performance.now() / 1000, {
+          finds: clues.filter((c) => c.style !== 'insight').length,
+          friends: room.players.filter((p) => p.online && p.id !== room.you.id).length,
+          ahead: game.ahead,
+        }),
+      );
+    }
+    const { patrol } = game.world.layout;
+    if (this.round.phase !== 'walk' || !patrol || performance.now() - this.stepped < 3500) return;
+    this.stepped = performance.now();
+    const place = patrolAt(patrol, performance.now() - this.round.since);
+    if (place) hud.captions.hear('steps', place.at);
   }
 
   /** Keeps Tab inside the open panel. */
@@ -662,9 +891,15 @@ export class App {
   }
 
   private teardown(): void {
+    clearTimeout(this.lost);
+    this.lost = 0;
+    this.unguard?.();
+    this.unguard = null;
     stopAmbience();
     stayAwake(false);
     clearInterval(this.pulse);
+    clearInterval(this.coaching);
+    this.coach = null;
     this.drop(0);
     this.finds = [];
     this.lobby = null;
@@ -679,10 +914,22 @@ export class App {
     const room = this.room!;
     room.phase = end.won ? 'won' : 'lost';
     this.ended = true;
+    localStorage.setItem(TAUGHT, '1');
+    // Read off now: the clock on the screen runs on while the last moment is shown.
+    const left = this.hud && end.won ? Math.max(0, this.hud.secondsLeft) : undefined;
+    const { id, title } = room.story;
+    const other = id === 'ward' ? 'circus' : 'ward';
+    keep(id, room.code, end);
     const reveal = () => {
       this.teardown();
       sfx(end.won ? 'win' : 'lose');
-      this.showScreen(ending(end, () => this.leave()));
+      this.showScreen(
+        ending(
+          end,
+          { story: id, title, insights: room.team.threads.length, other: { id: other, title: ROOMS[other].title }, ...(left !== undefined && { left }) },
+          { play: (story) => this.leave(story), leave: () => this.leave() },
+        ),
+      );
     };
     if (!this.hud) return reveal();
     // Give the moment itself time to be seen.

@@ -1,5 +1,7 @@
 import { sfx } from '../audio.ts';
+import { prefs } from '../preferences.ts';
 import type { Clue, LockAnswer, LockView, ServerMessage } from '../shared/protocol.ts';
+import { capOf } from './caps.ts';
 import { h } from './dom.ts';
 import { clock, colors, digits, pick, switches, tune, word, type Body } from './locks.ts';
 import { statement } from './statement.ts';
@@ -31,7 +33,7 @@ export function dialogue(talk: Talk, ask: (topic: string) => void, close: () => 
     if (shown >= reply.length) clearInterval(timer);
   };
   const timer = window.setInterval(() => show(shown + 2), 24);
-  if (matchMedia('(prefers-reduced-motion: reduce)').matches) show(reply.length);
+  if (prefs.calm) show(reply.length);
   else show(0);
   if (reply) sfx('voice');
   const choose = (id: string) => {
@@ -55,7 +57,7 @@ export function dialogue(talk: Talk, ask: (topic: string) => void, close: () => 
           h('span', {}, t.label),
         ),
       ),
-      h('button', { type: 'button', onclick: close }, h('kbd', {}, 'Esc'), h('span', {}, 'Goodbye')),
+      h('button', { type: 'button', onclick: close }, capOf('escape'), h('span', {}, 'Goodbye')),
     ),
   );
   return {

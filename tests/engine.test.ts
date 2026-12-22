@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, test } from 'bun:test';
 import { parse } from '../server/parse.ts';
 import {
-  CAUGHT_MS, EXIT_MS, GENTLE_JAM_MS, GRACE_MS, HUNCH_JAM_MS, JAM_MS, NUDGE_COOLDOWN_MS, PENALTY_MS, Room, shutBetween, TIES, BEAT_MS, excerpt,
+  CAUGHT_MS, EXIT_MS, GENTLE_JAM_MS, GRACE_MS, HUNCH_JAM_MS, JAM_MS, NUDGE_COOLDOWN_MS, PENALTY_MS, Room, shutBetween, TIES, BEAT_MS, excerpt, WAIT_MS,
 } from '../server/room.ts';
 import type { Story } from '../server/story/types.ts';
 import { initPhysics, Walker } from '../src/physics.ts';
@@ -722,6 +722,57 @@ test('a saved room carries on exactly where it was', () => {
   copy.tick();
   expect(sent.filter((m) => m.t === 'announce')).toEqual([]);
   now += 600_000;
+  copy.tick();
+  expect(sent.filter((m) => m.t === 'announce')).toHaveLength(1);
+});
+
+test('the clock waits until everybody can see the room, but not for ever', () => {
+  const minutes = makeStory().minutes * 60_000;
+  const quick = game();
+  quick.wait(20_000);
+  expect(quick.state().endsAt - quick.now()).toBeGreaterThan(minutes - 21_000);
+  expect(quick.state().endsAt - quick.now()).toBeLessThanOrEqual(minutes - 19_000);
+
+  const slow = game({}, { ready: false });
+  slow.wait(20_000);
+  slow.send({ t: 'ready' });
+  slow.wait(1000);
+  expect(slow.state().endsAt - slow.now()).toBeGreaterThan(minutes - 2000);
+  // Saying it again gives nothing more.
+  slow.wait(20_000);
+  slow.send({ t: 'ready' });
+  slow.wait(1000);
+  expect(slow.state().endsAt - slow.now()).toBeLessThan(minutes - 20_000);
+
+  const never = game({}, { ready: false });
+  never.wait(100_000);
+  const left = never.state().endsAt - never.now();
+  expect(left).toBeGreaterThanOrEqual(minutes - 100_000 + WAIT_MS - 200);
+  expect(left).toBeLessThan(minutes - 30_000);
+});
+
+test('time the server was away costs the team nothing', () => {
+  const g = game({ events: [{ at: 100, do: [[{ announce: 'later' }]] }] });
+  g.answer('word', 'word', 'WRONG');
+  g.use('start-round');
+  g.wait(50_000);
+  const before = g.room.save();
+  const away = 3 * 3_600_000;
+  let now = g.now() + away;
+  const sent: ServerMessage[] = [];
+  const copy = new Room('TEST1', makeStory({ events: g.room.story.events }), (_, m) => void sent.push(m), () => now, layout);
+  copy.restore({ ...before, savedAt: g.now() });
+  const after = copy.save();
+  expect(after.endsAt - now).toBe(before.endsAt - g.now());
+  expect(after.endsAt - after.startedAt).toBe(before.endsAt - before.startedAt);
+  expect(after.jams[0]![1].until - before.jams[0]![1].until).toBe(away);
+  expect(after.round!.since - before.round!.since).toBe(away);
+  expect(after.exitAt).toBe(0);
+  copy.resume(g.state().you.token, false);
+  copy.tick();
+  expect(copy.phase).toBe('playing');
+  expect(sent.filter((m) => m.t === 'announce')).toEqual([]);
+  now += 100_000;
   copy.tick();
   expect(sent.filter((m) => m.t === 'announce')).toHaveLength(1);
 });

@@ -6,12 +6,14 @@ import { initPhysics } from '../src/physics.ts';
 import { LAYOUTS } from '../src/shared/layouts/index.ts';
 import type { StoryId } from '../src/shared/protocol.ts';
 import { SPOTS } from '../tests/spots.ts';
+import { padPlay, plugIn } from './playtest/pad.ts';
 import { Paths } from './playtest/paths.ts';
 
 /**
  * Plays with fingers: real touches, several at once, on two sizes of phone, over the real server.
  *
  *   bun run touchtest [circus|ward]
+ *   bun run touchtest pad             the first minutes of the circus with a made-up controller instead (shots/pad-*.png)
  *
  * Saves shots/touch-<room>-NN-<name>.png. Fails on any page error and on any check that does not hold.
  */
@@ -23,7 +25,8 @@ const SIZES = { circus: { width: 844, height: 390 }, ward: { width: 667, height:
 /** The server's clock runs faster than walking needs, so that it never pulls back a test that hurries. */
 const SPEED = 6;
 const args = process.argv.slice(2);
-const rooms = (['circus', 'ward'] as StoryId[]).filter((r) => !args.length || args.includes(r));
+const rooms = (['circus', 'ward'] as StoryId[]).filter((r) => !args.length || args.includes(r) || (r === 'circus' && args.includes('pad')));
+const withPad = args.includes('pad');
 
 const errors: string[] = [];
 let checks = 0;
@@ -129,7 +132,26 @@ async function play(room: StoryId, page: Page, url: string, hand: Hand): Promise
     await page.setViewportSize({ width, height });
     await page.waitForTimeout(100);
   }
+  await page.waitForFunction(() => document.querySelector('.hint')?.textContent, undefined, { polling: 50, timeout: 3000 }).catch(() => {});
+  check('a tip for thumbs', (await page.locator('.hint').innerText()).includes('right thumb'), await page.locator('.hint').innerText());
   await shot('hud');
+
+  // Sounds, written down, with an arrow: to the right of where the player looks.
+  const heard = await page.evaluate(async () => {
+    const { setPref } = (await import('/src/preferences.ts' as string)) as typeof import('../src/preferences.ts');
+    const { p, yaw } = app['game']!.stance();
+    const at: [number, number, number] = [p[0] + Math.cos(yaw) * 5, 1, p[2] - Math.sin(yaw) * 5];
+    app['receive']({ t: 'fx', name: 'bell', at });
+    const off = document.querySelectorAll('.sounds p').length;
+    setPref('captions', true);
+    app['receive']({ t: 'fx', name: 'bell', at });
+    app['receive']({ t: 'fx', name: 'whistle' });
+    const line = document.querySelector('.sounds p');
+    return { off, text: line?.textContent, turn: parseFloat(line?.querySelector('svg')?.style.rotate ?? '0') };
+  });
+  check('a caption says what and from where', heard.off === 0 && /^\[a bell, from the \w+\]$/.test(heard.text ?? '') && Math.abs(heard.turn - Math.PI / 2) < 0.05, heard);
+  await shot('captions');
+  await page.evaluate(async () => ((await import('/src/preferences.ts' as string)) as typeof import('../src/preferences.ts')).setPref('captions', false));
 
   // Buttons: big enough, on the screen, apart from each other.
   const boxes = await page.locator('.thumb').evaluateAll((all) => all.map((b) => ({ name: b.className, box: b.getBoundingClientRect().toJSON() as DOMRect })));
@@ -227,6 +249,8 @@ async function play(room: StoryId, page: Page, url: string, hand: Hand): Promise
   const numbers = page.locator('.meter');
   check('no numbers unless asked for', (await numbers.count()) === 0);
   await page.locator('.thumb.menu').tap();
+  await page.getByRole('tab', { name: 'Picture' }).tap();
+  await page.getByRole('tab', { name: 'Picture' }).tap();
   await page.getByLabel('Show performance').tap();
   check('the menu switches the numbers on', (await numbers.count()) === 1);
   await page.evaluate(() => {
@@ -236,6 +260,7 @@ async function play(room: StoryId, page: Page, url: string, hand: Hand): Promise
   check('they show the frame rate', /\d+ fps {2}[\d.]+ ms/.test(await numbers.innerText()), await numbers.innerText());
   await page.screenshot({ path: `shots/touch-${room}-numbers.png` });
   await page.locator('.thumb.menu').tap();
+  await page.getByRole('tab', { name: 'Picture' }).tap();
   await page.getByLabel('Show performance').tap();
   check('and off again', (await numbers.count()) === 0);
   await page.evaluate(() => app['close']());
@@ -334,6 +359,30 @@ async function play(room: StoryId, page: Page, url: string, hand: Hand): Promise
   check('the key walks', (await run(0.4)).far > 0.2);
   await page.keyboard.up('KeyW');
   await still('after the key');
+  // Another key for walking, from one moment to the next.
+  await page.evaluate(async () => {
+    const { defaultKeys, setPref } = (await import('/src/preferences.ts' as string)) as typeof import('../src/preferences.ts');
+    setPref('keys', { ...defaultKeys(), forward: ['KeyI'], notebook: ['KeyB'] });
+  });
+  check('the hint names the new key', (await page.locator('.keys kbd').allInnerTexts()).includes('B'), await page.locator('.keys kbd').allInnerTexts());
+  await page.keyboard.down('KeyW');
+  check('the old key is dead', (await run(0.3)).far < 0.05);
+  await page.keyboard.up('KeyW');
+  await page.keyboard.down('KeyI');
+  check('the new one walks', (await run(0.4)).far > 0.2);
+  await page.keyboard.up('KeyI');
+  await page.keyboard.press('KeyB');
+  check('and the new key opens the board', (await top()) === 'notebook', await top());
+  // Not by closing it, which would bring up the find that was put off before.
+  await page.evaluate(() => app['closeAll']());
+  await page.evaluate(async () => {
+    const { defaultKeys, setPref } = (await import('/src/preferences.ts' as string)) as typeof import('../src/preferences.ts');
+    setPref('keys', defaultKeys());
+  });
+  // Back in the room with keys, the page has caught the mouse. A real finger comes long after that.
+  await page.evaluate(() => document.exitPointerLock());
+  await page.waitForFunction(() => !document.pointerLockElement, undefined, { polling: 20, timeout: 3000 });
+  await page.waitForTimeout(100);
   check('hints name keys', await page.locator('.keys').isVisible());
   before = await yaw();
   await hand.land(5, width * 0.62, height * 0.5);
@@ -392,9 +441,12 @@ try {
   // One after the other, to go easy on memory.
   for (const room of rooms) {
     const began = performance.now();
-    const context = await browser.newContext({ viewport: SIZES[room], hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
+    const context = await browser.newContext(withPad ? { viewport: { width: 1280, height: 720 } } : { viewport: SIZES[room], hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
+    if (withPad) await context.addInitScript(plugIn);
     await context.addInitScript(() => {
       localStorage.setItem('mr:quality', 'low');
+      // Has read the note before Ward Nine.
+      localStorage.setItem('mr:warned', '1');
       const replace = history.replaceState.bind(history);
       history.replaceState = (data, unused, url) => replace(data, unused, url ? `${String(url)}&cold` : url);
       window.requestAnimationFrame = () => 0;
@@ -412,7 +464,8 @@ try {
     page.on('pageerror', (e) => errors.push(`${room}: ${e.stack ?? e.message}`));
     page.on('console', (m) => m.type() === 'error' && errors.push(`${room}: ${m.text()} ${m.location().url}`));
     try {
-      await play(room, page, vite.resolvedUrls!.local[0]!, new Hand(await context.newCDPSession(page)));
+      if (withPad) await padPlay(page, vite.resolvedUrls!.local[0]!, check);
+      else await play(room, page, vite.resolvedUrls!.local[0]!, new Hand(await context.newCDPSession(page)));
     } catch (error) {
       errors.push(`${room}: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
       await page.screenshot({ path: `shots/touch-${room}-failed.png`, timeout: 10_000 }).catch(() => {});

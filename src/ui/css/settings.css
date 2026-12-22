@@ -1,0 +1,109 @@
+/* Settings on the front page, the menu in a room, and short notices. */
+
+dialog.front-sheet { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: none; color: inherit; overflow: hidden; }
+dialog.front-sheet::backdrop { background: rgb(0 0 0 / 0.35); }
+dialog.front-sheet { --strip: 0px; }
+
+.settings-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.1rem; width: 50rem; }
+.settings-card header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 1.2rem; }
+.settings-card header p { opacity: 0.8; }
+.tabs { display: flex; gap: 0.2rem; border-bottom: 1px solid var(--line); }
+.tabs button { padding: 0.45rem 1.1rem 0.5rem; border: 0; border-bottom: 3px solid transparent; border-radius: 3px 3px 0 0; background: none; color: var(--chalk); font-weight: 400; }
+.tabs button:hover { background: rgb(239 232 218 / 0.08); filter: none; }
+.tabs button[aria-selected='true'] { border-bottom-color: var(--accent); color: var(--accent); font-weight: 700; }
+.tabs button:focus-visible { outline-offset: -3px; }
+/* The same height whichever page is open, so that nothing jumps. */
+.pages { height: 20rem; max-height: calc(100vh - var(--strip) - 17rem); overflow: auto; scrollbar-gutter: stable; }
+.in-room .pages { height: 21.5rem; }
+.page { padding: 0.3rem 0.4rem 0.6rem; }
+.stack { display: grid; align-content: start; gap: 1.05rem; }
+.split { display: grid; grid-template-columns: 1.25fr 1fr; gap: 1.2rem 2.2rem; }
+.seat { display: grid; align-content: start; justify-items: start; gap: 0.45rem; }
+.seat .aside { margin-bottom: 0.9rem; }
+
+.slider { display: grid; grid-template-columns: 10.5rem minmax(0, 1fr) 3.4rem; align-items: center; gap: 0.7rem; }
+.slider output { text-align: right; font-variant-numeric: tabular-nums; }
+.slider input { width: 100%; margin: 0; }
+.stack[data-off] .slider { opacity: 0.5; }
+.check { display: flex; align-items: flex-start; gap: 0.7rem; cursor: pointer; }
+.check input { flex: none; color-scheme: dark; width: 1.15em; height: 1.15em; margin: 0.18em 0 0; }
+.check small { display: block; }
+.choice legend { margin-bottom: 0.4rem; }
+.choice > div { display: flex; flex-wrap: wrap; }
+.choice label { cursor: pointer; }
+.choice input { position: absolute; opacity: 0; }
+.choice label span { display: grid; align-items: center; margin-right: -1px; padding: 0.35rem 1.3rem; border: 1px solid rgb(239 232 218 / 0.38); }
+.choice input:checked + span { background: var(--accent); border-color: var(--accent); color: var(--ink); font-weight: 700; }
+.choice input:focus-visible + span { outline: 3px solid var(--chalk); outline-offset: 2px; }
+.graphics { display: grid; gap: 0.5rem; justify-items: start; }
+
+.keyboard { display: grid; gap: 0.6rem; justify-items: start; padding-top: 0.9rem; border-top: 1px solid var(--line); }
+.keyboard h3 { font: 400 1.25rem/1.2 var(--display); color: var(--accent); }
+.keyboard > .aside { position: sticky; z-index: 1; top: -0.3rem; width: 100%; padding: 0.35rem 0; background: #29130f; opacity: 1; }
+body[data-story='ward'] .keyboard > .aside { background: #17241f; }
+.keyboard .bad { color: #ffb3a4; opacity: 1; }
+.bindings { display: grid; width: 100%; grid-template-columns: 10rem minmax(0, 1fr); align-items: center; gap: 0.35rem 0.7rem; }
+.bindings dd { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.chip { min-width: 2.4rem; padding: 0.15rem 0.7rem; border-color: rgb(239 232 218 / 0.45); border-bottom-width: 3px; border-radius: 4px; background: none; color: var(--chalk); }
+.chip:hover:not(:disabled) { background: rgb(239 232 218 / 0.1); filter: none; }
+.chip.add { border-style: dashed; border-width: 1px; font-weight: 400; opacity: 0.75; }
+.chip.clash { border-color: #ff8f7e; background: rgb(192 34 26 / 0.45); }
+.chip.asking { border-color: var(--accent); background: var(--accent); color: var(--ink); opacity: 1; }
+
+.notice { display: grid; gap: 1.4rem; width: 36rem; }
+.notice h2 { margin-bottom: 0.7rem; }
+.notice p { font-size: 1.12rem; }
+.notice .check { margin-top: 1.1rem; }
+
+[data-input='touch'] {
+  .slider input { height: 2.75rem; }
+  .slider { min-height: 2.75rem; }
+  .check { align-items: center; min-height: 2.75rem; }
+  .check input { width: 1.5rem; height: 1.5rem; margin: 0; }
+  .choice label span { min-height: 2.75rem; }
+  .stack { gap: 0.8rem; }
+  .settings-card .controls { align-content: start; }
+
+  @media (max-height: 560px), (max-width: 640px) {
+    dialog.front-sheet { --bar: 3rem; }
+    /* The pages stand in a column at the side: there is more width than height. */
+    .settings-card { grid-template: var(--bar) minmax(0, 1fr) auto / auto minmax(0, 1fr); gap: 0; }
+    .settings-card header { grid-column: 1 / -1; flex-wrap: nowrap; align-items: center; padding: 0 var(--right) 0 var(--left); }
+    .settings-card.in-room header { padding-left: var(--clock); }
+    .settings-card header p { line-height: 1.15; }
+    .tabs { flex-direction: column; gap: 0; overflow: auto; padding-left: var(--left); border: 0; border-right: 1px solid var(--line); }
+    .tabs button { flex: none; padding: 0 1.2rem 0 0.7rem; border: 0; border-left: 3px solid transparent; border-radius: 0; text-align: left; }
+    .tabs button[aria-selected='true'] { border-left-color: var(--accent); background: rgb(255 255 255 / 0.06); }
+    .pages { height: auto; max-height: none; padding: 0.3rem var(--right) 0 1.1rem; overscroll-behavior: contain; }
+    .slider { grid-template-columns: 8.5rem minmax(0, 1fr) 3.2rem; }
+    .stack { gap: 0.35rem; }
+    .split { grid-template-columns: 1.35fr 1fr; gap: 1.2rem; line-height: 1.25; }
+
+    .notice { display: grid; gap: 0; }
+    .notice .body { overflow: auto; align-content: safe center; display: grid; justify-self: center; max-width: 40rem; padding: 0.8rem max(1.2rem, var(--right)) 0.8rem max(1.2rem, var(--left)); }
+    .hud ~ .notice .body { padding-top: var(--bar); }
+    .notice .check { margin-top: 0.6rem; }
+    .notice > .actions { justify-content: center; }
+  }
+
+  /* So low that the buttons go up into the bar. */
+  @media (max-height: 320px) and (min-width: 641px) {
+    .settings-card { grid-template: var(--bar) minmax(0, 1fr) / auto minmax(0, 1fr); }
+    .settings-card > .actions { grid-area: 1 / 2; justify-self: end; padding: 0 var(--right) 0 0; border: 0; background: none; }
+    .settings-card header { grid-area: 1 / 1 / 2 / -1; }
+    .settings-card header p { display: none; }
+    .notice .body { padding-block: 0.4rem; }
+    .card.programme { grid-template-rows: minmax(0, 1fr); }
+    .card.programme > .actions { position: absolute; right: var(--right); top: 0.4rem; padding: 0; border: 0; background: none; }
+  }
+
+  @media (max-width: 640px) {
+    .settings-card { grid-template: var(--bar) auto minmax(0, 1fr) auto / minmax(0, 1fr); }
+    .tabs { flex-direction: row; padding-right: var(--right); border: 0; border-bottom: 1px solid var(--line); }
+    .tabs button { padding: 0 0.7rem; border-left: 0; border-bottom: 3px solid transparent; }
+    .tabs button[aria-selected='true'] { border-bottom-color: var(--accent); }
+    .pages { padding-left: var(--left); }
+    .split { grid-template-columns: 1fr; }
+    .settings-card > .actions, .notice > .actions, .programme > .actions { position: static; }
+  }
+}

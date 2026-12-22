@@ -284,6 +284,9 @@ The game has to look rich and still run on integrated graphics (Intel UHD/Iris, 
 - **Budget per frame, medium:** 150 draw calls, 250k triangles, one shadow map of 1024, no more than one cheap full screen pass.
 - **Phones and tablets** are fully supported in landscape, with thumb stick, look drag and buttons. They get the same default
   setting as a laptop: nothing is turned down for touch devices.
+- **Controllers** play everything (`src/pad.ts`): sticks in the room, and over a panel the focus moves to the nearest control. `bun run touchtest pad`
+  plays the first minutes and every kind of lock that way. Hints name the key, button or thumb in use (`src/touch.ts`).
+- **Tips** (`src/ui/coach.ts`) say how, never what, until one room is finished. **Captions** (`src/ui/captions.ts`) write down sounds that matter.
 - **Three settings.** Low: no shadows, no bloom, 0.7 scale. Medium (default): shadows, half resolution bloom. High: all.
   Under all of them the resolution scale adapts between 0.6 and 1 (1.5 on high) to hold 50 fps or more.
 - **Download budget:** 15 MB for one room. A prop under 300 KB, textures 1K webp, shared between props.

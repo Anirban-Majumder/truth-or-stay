@@ -12,6 +12,8 @@ export type PlayOptions = {
   players?: string[];
   /** Set false to stay in the lobby. */
   start?: boolean;
+  /** Set false for players whose browsers never say that the room is built. */
+  ready?: boolean;
   /** Replaces Math.random in the room. */
   random?: () => number;
 };
@@ -41,7 +43,10 @@ export function play(source: StoryId | { story: Story; layout: Layout; spots: Re
   });
   const me = ids[0]!;
   const inbox = inboxOf(me);
-  if (options.start !== false) room.receive(me, { t: 'start' });
+  if (options.start !== false) {
+    room.receive(me, { t: 'start' });
+    if (options.ready !== false) for (const id of ids) room.receive(id, { t: 'ready' });
+  }
 
   const send = (message: ClientMessage, as = me): void => room.receive(as, message);
   const last = <T extends ServerMessage['t']>(t: T, as = me) => inboxOf(as).findLast((m) => m.t === t) as Message<T> | undefined;

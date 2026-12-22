@@ -34,6 +34,7 @@
 .crosshair.on { width: 22px; height: 22px; background: transparent; border-width: 2.5px; }
 .crosshair.off { width: 14px; height: 14px; background: transparent; border: 2px dashed rgb(255 255 255 / 0.7); }
 .prompt { position: absolute; left: 50%; top: calc(50% + 1.5rem); translate: -50% 0; display: flex; align-items: center; gap: 0.15rem 0.3rem; font-size: 1.15rem; white-space: nowrap; }
+.prompt kbd { margin-right: 0.35em; }
 .prompt strong + span { margin-left: 0.6rem; opacity: 0.9; }
 
 .middle { position: absolute; left: 50%; bottom: 3.6rem; translate: -50% 0; width: min(42rem, 44vw); display: grid; justify-items: center; gap: 0.7rem; text-align: center; }
@@ -45,8 +46,19 @@
 .subtitle b { margin-right: 0.6em; color: var(--accent); }
 .hint:not(:empty), .keys > * { background: rgb(0 0 0 / 0.55); }
 .hint:not(:empty) { padding: 0.25rem 0.9rem; }
-.hint kbd { margin-right: 0.25em; }
-.hint kbd:last-of-type { margin-right: 0.5em; }
+.hint { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 0.2rem 0.35rem; }
+.hint:not(:empty) { animation: tip 0.35s ease-out; }
+.hint kbd { margin: 0; }
+.hint kbd + span { margin-left: 0.2em; }
+.hint .no-tips { margin-left: 0.7rem; padding: 0.1rem 0.6rem; border: 0; border-left: 1px solid rgb(239 232 218 / 0.35); border-radius: 0; background: none; color: inherit; font-size: 0.9rem; font-weight: 400; opacity: 0.75; white-space: nowrap; }
+.no-tips kbd { margin-right: 0.45em; }
+@keyframes tip { from { translate: 0 0.5rem; opacity: 0; } }
+
+/* Sounds, written down. The arrow points to where they came from. */
+.sounds { display: grid; justify-items: center; gap: 0.25rem; }
+.sounds:empty { display: none; }
+.sounds p { display: flex; align-items: center; gap: 0.5rem; padding: 0.1rem 0.8rem; background: rgb(0 0 0 / 0.78); font-size: 1.1rem; font-style: italic; text-shadow: none; }
+.sounds svg { flex: none; width: 1.05rem; height: 1.05rem; fill: var(--accent); }
 
 .toasts { position: absolute; top: 0.8rem; right: 1rem; width: min(21rem, 28vw); display: grid; justify-items: end; gap: 0.4rem; }
 .toasts p { padding: 0.3rem 0.8rem; background: rgb(0 0 0 / 0.72); border-right: 3px solid var(--accent); text-shadow: none; animation: slide 0.25s ease-out; }

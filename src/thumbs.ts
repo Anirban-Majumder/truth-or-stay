@@ -1,5 +1,6 @@
 import type { StoryId } from './shared/protocol.ts';
-import { isFinger, onInputChange, usingTouch } from './touch.ts';
+import { input, isFinger, onInputChange } from './touch.ts';
+import { pace } from './feel.ts';
 import { drawing, h } from './ui/dom.ts';
 import type { Pointed } from './world/world.ts';
 
@@ -24,8 +25,6 @@ const RADIUS = 56;
 const DEAD = 7;
 /** A thumb that wanders further than this pulls the stick along, so that turning back works at once. */
 const LEASH = 84;
-/** The slowest walk. Any slower and the feet make no sound. */
-const CREEP = 0.24;
 /** A finger that moves no further than this, for no longer than TAP_MS, taps. */
 const SLOP = 9;
 /** A thumb rolls on a button. */
@@ -166,7 +165,7 @@ export class Thumbs {
     const { drive } = this;
     // A second finger with a number that is still down means the first one's end got lost.
     this.lift(e.pointerId, false);
-    if (!drive?.awake || !usingTouch()) return;
+    if (!drive?.awake || input() !== 'touch') return;
     // The chat closes when its field is left, and the browser is not asked to do that here.
     if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
     const taken = (kind: Finger['kind']) => [...this.fingers.values()].some((f) => f.kind === kind);
@@ -206,14 +205,14 @@ export class Thumbs {
       [dx, dy, length] = [dx - dx * pull, dy - dy * pull, LEASH];
     }
     const reach = Math.min(1, Math.max(0, (length - DEAD) / (RADIUS - DEAD)));
-    const pace = reach ? CREEP + (1 - CREEP) * reach : 0;
+    const speed = pace(reach);
     const [ux, uy] = length ? [dx / length, dy / length] : [0, 0];
-    this.drive?.push(ux * pace, -uy * pace);
+    this.drive?.push(ux * speed, -uy * speed);
     const shown = Math.min(length, RADIUS);
     this.stick.style.translate = `${finger.from[0]}px ${finger.from[1]}px`;
     this.knob.style.translate = `${ux * shown}px ${uy * shown}px`;
     this.stick.classList.add('on');
-    this.stick.classList.toggle('full', pace >= 1);
+    this.stick.classList.toggle('full', speed >= 1);
   }
 
   /** Slow drags aim finely, quick ones turn around. */

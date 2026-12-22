@@ -1,4 +1,6 @@
+import { means } from '../preferences.ts';
 import type { Clue, ClueStyle } from '../shared/protocol.ts';
+import { capOf } from './caps.ts';
 import { drawing, h } from './dom.ts';
 import type { Panel } from './panels.ts';
 
@@ -43,12 +45,12 @@ export function reader(clue: Clue, more: number, close: () => void): Panel {
       h(
         'div',
         { className: 'reader-foot' },
-        h('button', { type: 'button', onclick: close }, h('kbd', {}, 'E'), 'Pin it to the board'),
+        h('button', { type: 'button', onclick: close }, capOf('use'), 'Pin it to the board'),
         more > 0 && h('p', {}, `${more} more to read`),
       ),
     ),
     key(e) {
-      if (e.code !== 'KeyE' && e.key !== 'Enter' && e.key !== ' ') return false;
+      if (!means(e.code, 'use') && e.key !== 'Enter' && e.key !== ' ') return false;
       if (!e.repeat) close();
       return true;
     },

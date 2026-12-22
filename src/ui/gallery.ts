@@ -1,20 +1,31 @@
 import { STORIES } from '../../server/story/index.ts';
 import type { Lock } from '../../server/story/types.ts';
 import type { Board, Clue, ClueStyle, Ending, Item, LockView, PlayerInfo, StoryCard, StoryId, TeamState, Thread } from '../shared/protocol.ts';
+import { padUsed } from '../touch.ts';
 import { h } from './dom.ts';
 import { Hud } from './hud.ts';
-import { lobby, menu } from './menu.ts';
+import { howto } from './howto.ts';
+import { credits } from './credits.ts';
+import { loading } from './loading.ts';
+import { lobby, menu, ROOMS } from './menu.ts';
 import { Notebook } from './notebook.ts';
+import { contentNote, notice, trouble } from './notice.ts';
 import { dialogue, lockPanel } from './panels.ts';
 import { reader } from './reading.ts';
-import { ending, intro, loading, pause } from './screens.ts';
+import { keep } from './record.ts';
+import { ending, intro } from './screens.ts';
+import { settings } from './settings.ts';
+import { sheet } from './sheet.ts';
 
 /**
  * Development only: ?gallery=<name>[&story=ward]. Shows one screen with real story texts, without a server.
  *
- * menu, menu-invited, menu-error, lobby, loading, intro, pause, dialogue, ending-won, ending-lost, hud-circus, hud-free,
+ * menu, menu-invited, menu-error, menu-record, lobby, loading, loading-slow, intro, dialogue, ending-won, ending-lost,
+ * settings-<sound|controls|picture|comfort>, pause[-<the same>] (the menu in a room), howto, credits,
+ * note (before Ward Nine), lost, updated, trouble, hud-circus, hud-tip, hud-free,
  * hud-ward-patrol, hud-ward-low, hud-caught, read-<clue style or id>, board-empty|few|full|note|linked|unlinked,
- * &notch adds the safe areas of an iPhone. board-full&plain leaves the board without an open card
+ * &notch adds the safe areas of an iPhone, &text=1.4 the larger letters,
+ * &pad shows the hints of a controller (&pad=dualsense: of another make). board-full&plain leaves the board without an open card
  * (&strings: with all the string there is),
  * board-pockets shows what the team carries.
  *
@@ -55,6 +66,8 @@ export function gallery(ui: HTMLElement, name: string): void {
   const card: StoryCard = { id, title: tale.title, synopsis: tale.synopsis, minutes: tale.minutes };
   document.body.dataset.story = id;
   if (params.has('notch')) for (const [side, size] of [['--left', 50], ['--right', 50], ['--bottom', 21]] as const) document.documentElement.style.setProperty(side, `${size}px`);
+  if (params.has('pad')) padUsed(params.get('pad')!);
+  if (params.has('text')) document.documentElement.style.setProperty('--text', params.get('text')!);
   document.body.style.background = `radial-gradient(60% 70% at 50% 40%, ${ward ? '#33443f, #0a1010' : '#7a4326, #1d0d0a'})`;
 
   const clues: Clue[] = Object.entries(tale.clues).map(([clue, c], i) => ({ id: clue, ...c, by: PLAYERS[i % 4]!.name }));
@@ -64,6 +77,10 @@ export function gallery(ui: HTMLElement, name: string): void {
   const some = new Set([...clues.filter((c) => c.style !== 'insight').slice(0, 7).map((c) => c.id)]);
   const few: TeamState = { flags: [], clues: clues.filter((c) => some.has(c.id)), items: items.slice(0, 1), threads: [] };
   const show = (root: HTMLElement) => ui.append(root);
+  const front = () => {
+    delete document.body.dataset.story;
+    show(menu({ code: '', error: '', create: nothing, join: nothing }));
+  };
 
   const makeHud = () => {
     const history = [
@@ -82,6 +99,11 @@ export function gallery(ui: HTMLElement, name: string): void {
 
   if (name.startsWith('menu')) {
     delete document.body.dataset.story;
+    if (name === 'menu-record') {
+      const end = (won: boolean, title: string) => ({ won, title, paragraphs: [], stats: { clues: 1, of: 2, seconds: 2291, wrong: 0 }, deeds: [] });
+      keep('circus', 'AAAAA', end(true, 'a'));
+      keep('ward', 'BBBBB', end(false, 'b'));
+    }
     show(menu({ code: name === 'menu-invited' ? 'KWXPT' : '', error: name === 'menu-error' ? 'That room has already started. Nobody new can join.' : '', create: nothing, join: nothing }));
   } else if (name === 'lobby') {
     const room = lobby({ code: 'KWXPT', story: card, self: 'p0', history: [], start: nothing, leave: nothing, say: nothing });
@@ -89,11 +111,31 @@ export function gallery(ui: HTMLElement, name: string): void {
     room.chat.add({ from: 'Asha', color: 0, text: 'is everyone here?' });
     room.chat.add({ from: 'Benedikt the Bold', color: 1, text: 'two minutes, getting tea' });
     show(room.root);
-  } else if (name === 'loading') show(loading(tale.title, 'Moving the furniture in').root);
+  } else if (name === 'loading') show(loading(tale.title, { step: 'Moving the furniture in', done: 0.46 }, id).root);
+  else if (name === 'loading-slow') show(loading(tale.title, { step: 'Lighting the lamps. This is the longest part.', done: 0.7, creep: true }, id).root);
+  else if (name === 'loading-seat') show(loading('', { step: 'Finding your seat', done: 0 }).root);
   else if (name === 'intro') show(intro(card, nothing).root);
-  else if (name === 'pause') {
+  else if (name.startsWith('pause')) {
     makeHud();
-    show(pause({ story: card, link: '', quality: 'medium', sensitivity: 1, setSensitivity: nothing, setQuality: nothing, stats: true, setStats: nothing, resume: nothing, leave: nothing }).root);
+    show(settings({ room: { story: card, link: '', leave: nothing }, close: nothing, tab: (name.split('-')[1] ?? 'room') as 'room' }).root);
+  } else if (name.startsWith('settings')) {
+    front();
+    sheet((close) => settings({ close, tab: (name.split('-')[1] ?? 'sound') as 'sound' }));
+  } else if (name === 'howto' || name === 'credits') {
+    front();
+    sheet(name === 'howto' ? howto : credits);
+  } else if (name === 'note') {
+    front();
+    sheet((close) => contentNote(close, close));
+  } else if (name === 'trouble') show(trouble('This browser cannot draw the room', 'It needs WebGPU or WebGL 2. Try a current Chrome, Edge, Firefox or Safari, and switch on hardware acceleration in its settings.', [['Try again', nothing], ['Leave the room', nothing]]));
+  else if (name === 'lost' || name === 'updated') {
+    makeHud();
+    show(
+      (name === 'lost'
+        ? notice('No way back yet', 'The connection has been gone for a while, and the game keeps trying. Your seat is kept. Look at your network, or reload the page.', [['Keep trying', nothing], ['Reload', nothing]])
+        : notice('The game has been updated', 'Reload to go on with the new version. Your seat, your notes and your place are kept, but the clock runs on.', [['Reload', nothing], ['Not now', nothing]])
+      ).root,
+    );
   } else if (name === 'dialogue') {
     const [npc, script] = Object.entries(tale.npcs)[0]!;
     const say = script.topics.flatMap((t) => t.do).flatMap((e) => ('say' in e ? [e.say] : []))[0]!;
@@ -111,7 +153,7 @@ export function gallery(ui: HTMLElement, name: string): void {
       stats: { clues: 21, of: 31, seconds: 2291, wrong: won ? 1 : 4 },
       deeds: PLAYERS.map((p, i) => ({ name: p.name, color: p.color, clues: [9, 7, 0, 5][i]!, threads: [3, 1, 0, 2][i]! })),
     };
-    const root = ending(end, nothing);
+    const root = ending(end, { story: id, title: tale.title, insights: 6, other: { id: ward ? 'circus' : 'ward', title: ROOMS[ward ? 'circus' : 'ward'].title }, ...(won && { left: 409 }) }, { play: nothing, leave: nothing });
     show(root);
     root.classList.add('all');
   } else if (name.startsWith('hud')) {
@@ -122,8 +164,9 @@ export function gallery(ui: HTMLElement, name: string): void {
       hud.announce({ who: 'The constable', text: 'Ten minutes! And I want every one of you where I can see you.' });
       hud.toast('Mara picked up: Winch handle');
       hud.toast('New on the board: The troupe, last summer');
-      hud.teach();
-    } else if (name === 'hud-free') {
+      hud.tip('use');
+    } else if (name === 'hud-tip') hud.tip('use');
+    else if (name === 'hud-free') {
       hud.setFree(true, false);
       hud.setOffline(true);
       hud.setClock(performance.now() + 95_000);

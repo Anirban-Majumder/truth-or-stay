@@ -48,6 +48,8 @@ export type ClientMessage =
   | { t: 'join'; code: string; name: string }
   | { t: 'resume'; code: string; token: string; takeover: boolean }
   | { t: 'start' }
+  /** This player's room is built and can be seen. */
+  | { t: 'ready' }
   | { t: 'move'; p: Vec3; yaw: number; crouch: boolean }
   | { t: 'use'; id: string }
   | { t: 'talk'; npc: string; topic?: string }

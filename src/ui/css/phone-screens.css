@@ -2,7 +2,6 @@
 
 [data-input='touch'] {
   .screen { padding-inline: max(var(--left), calc((100% - 70rem) / 2)) max(var(--right), calc((100% - 70rem) / 2)); }
-  .slider input { height: 2.75rem; }
 
   @media (max-height: 560px), (max-width: 640px) {
     .screen { padding-block: calc(var(--top) + 0.3rem) calc(var(--bottom) + 0.4rem); }
@@ -18,6 +17,13 @@
     .chart dt, .chart dd { padding: 0.15rem 0 0; }
     .front > .error { margin: 0; }
     .wait p { padding-inline: 1rem; }
+    .build .scene { width: auto; height: 7.5rem; margin: 0.5rem 0 0.7rem; }
+    .build .hint-line { margin-top: 0.7rem; padding-top: 0.5rem; min-height: 3em; }
+    .more .link { min-height: 2.75rem; padding: 0 0.15rem; }
+    .more { flex: none; gap: 0 0.8rem; align-self: center; }
+    .poster .history { margin: -0.2rem 0 0.4rem; font-size: 0.95rem; line-height: 1.25; }
+    .facts div { padding: 0.1rem 0; }
+    .facts dd { font-size: 1rem; }
 
     .pass { padding: 0.7rem 1.6rem; }
     .pass .code { font-size: 2.6rem; }
@@ -35,20 +41,23 @@
 
   @media (max-height: 560px) and (min-width: 641px) {
     .front { gap: 1rem; padding-bottom: var(--bottom); }
-    .front header { flex-wrap: nowrap; align-items: end; gap: 1rem; }
-    .front h1 { font-size: 1.9rem; line-height: 1; padding-bottom: 0.3rem; }
+    .front header { display: flex; flex-wrap: wrap; align-items: center; gap: 0 1rem; }
+    .front h1 { font-size: 1.9rem; line-height: 1; }
     .front h1 span { display: block; }
+    /* The fields say what they are for by themselves. */
+    .join .field > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .join .field:has([aria-invalid='true']) > span { position: static; width: auto; height: auto; clip-path: none; line-height: 1.2; }
     .lede { display: none; }
-    .join { flex: 0 1 32rem; }
-    .join .field { flex: 1 1 9rem; }
-    .join .field.short { flex: 0 0 7rem; }
+    .join { flex: 1 1 21.5rem; }
+    .join .field { flex: 1 1 6rem; }
+    .join .field.short { flex: 0 0 6.2rem; }
     .join button { flex: none; }
     .rooms { grid-template-columns: 1fr 1fr; align-items: stretch; gap: 1.4rem; padding-bottom: 0; }
     .rooms > article { display: flex; flex-direction: column; }
     .rooms > article > button { align-self: center; margin-top: auto; }
     .chart > button { align-self: start !important; }
     .poster svg { flex: 1 1 3.2rem; height: 3.2rem; min-height: 3.2rem; margin: 0.3rem auto; }
-    .poster .pitch { margin-bottom: 0.35rem; line-height: 1.32; }
+    .poster .pitch { max-width: none; margin-bottom: 0.3rem; font-size: 0.98rem; line-height: 1.32; }
     .chart .pitch { font-size: 0.98rem; line-height: 1.32; }
     .terms { margin-bottom: 0.5rem; gap: 0 1.1rem; }
     .poster button { margin-bottom: 0.2rem; }
@@ -78,21 +87,52 @@
     .ending { display: grid; grid-template-columns: 1.7fr 1fr; align-content: start; padding-inline: calc(var(--left) + 0.6rem) var(--right); }
     .ending h1 { grid-column: 1 / -1; }
     .ending footer { position: sticky; top: 0; align-self: start; gap: 0.7rem; padding: 0 0 0 1.2rem; border: 0; border-left: 1px solid var(--line); }
-    .ending footer .big { order: -1; }
+    .ending footer .actions { order: -1; gap: 0.5rem; }
+    .ending footer button { padding: 0.3rem 0.8rem; font-size: 1rem; }
     .ending footer p { line-height: 1.3; }
   }
 
-  @media (max-height: 380px) and (min-width: 641px) {
-    .rooms .house, .terms span:last-child { display: none; }
+  @media (max-height: 400px) and (min-width: 641px) {
+    .rooms .house, .terms span:nth-of-type(2), .poster:has(.history) svg { display: none; }
     .front h1 { font-size: 1.7rem; }
     .rooms { gap: 1rem; }
   }
 
+  @media (max-height: 375px) and (min-width: 641px) {
+    /* Whoever has played it knows about the sound. The record needs the line. */
+    .chart dd:nth-of-type(4):not(:last-of-type) { display: none; }
+  }
+
+  /* A browser with its bars showing leaves a phone hardly 280 pixels. Both rooms and their buttons still come first. */
+  @media (max-height: 320px) and (min-width: 641px) {
+    .front { gap: 0.8rem; }
+    .poster svg, .pitch .rest, .terms span:nth-of-type(n + 2), .poster .history, .chart dd:nth-of-type(n + 3) { display: none; }
+    .rooms { flex: 1 0 auto; align-items: center; }
+    .rooms > article { height: 100%; max-height: 13rem; justify-content: center; }
+    .poster h2, .chart h2 { font-size: 1.8rem; }
+    .poster .pitch, .chart .pitch { margin-bottom: 0.2rem; font-size: 1.05rem; }
+    .chart { padding: 1rem 1.2rem 0.4rem; }
+    .rooms > article > button { margin-top: 0; }
+
+    .lobby h1 { font-size: 1.6rem; }
+    .lobby .synopsis { margin: 0.2rem 0 0.4rem; }
+    .gathering { gap: 0.4rem; }
+    .pass { padding-block: 0.3rem; }
+    .pass p:first-child { display: none; }
+    .roster { flex: none; flex-wrap: nowrap; overflow-x: auto; white-space: nowrap; }
+
+    .build .scene { display: none; }
+    .build .progress { margin-top: 0.8rem; }
+  }
+
   /* Upright: an invite link is mostly opened this way. */
   @media (max-width: 640px) {
+    .turn-note { display: flex; align-items: center; gap: 0.8rem; order: -1; padding: 0.5rem 0.9rem; border: 1px solid var(--marigold); background: rgb(0 0 0 / 0.45); line-height: 1.25; }
+    .turn-note i { flex: none; width: 1.7rem; height: 1rem; border: 2px solid var(--marigold); border-radius: 3px; }
     .front { gap: 1.4rem; background: linear-gradient(rgb(8 8 9 / 0.25), rgb(8 8 9 / 0.8)), repeating-linear-gradient(90deg, #571513 0 38px, #2a0c0d 38px 76px); }
     .front::before { display: none; }
-    .front header { flex: none; flex-direction: column; align-items: stretch; }
+    .front header { display: flex; flex: none; flex-direction: column; align-items: stretch; }
+    .more { align-self: stretch; justify-content: space-between; }
     .front h1 { font-size: 2.5rem; }
     .lede { font-size: 1.08rem; }
     .join { display: grid; grid-template-columns: 1fr 8rem; }

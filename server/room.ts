@@ -34,6 +34,8 @@ export const HUNCH_JAM_MS = 3_000;
 /** This many meaningless strings inside the window, and the board stops answering that player for a while. */
 export const TIES = { max: 6, windowMs: 60_000, blockMs: 45_000 } as const;
 export const NUDGE_COOLDOWN_MS = 40_000;
+/** How long the clock waits for somebody whose room is still being built. */
+export const WAIT_MS = 60_000;
 /** How long the others have once the first player is out. */
 export const EXIT_MS = 90_000;
 /** At the start of a walk nobody is caught yet. */
@@ -89,6 +91,8 @@ type Context = { player?: Player; lines: string[] };
 /** Everything needed to carry on after a restart, as plain JSON. */
 export type SavedRoom = {
   version: 1;
+  /** When this was written down. Missing in saves from older versions. */
+  savedAt?: number;
   code: string;
   story: string;
   phase: Phase;
@@ -148,6 +152,9 @@ export class Room {
   private moved = false;
   /** Back in their seats, but their browser is still building the room: they cannot hide yet, so nobody catches them. */
   private returning = new Set<string>();
+  /** Whose room is built. A slow phone needs half a minute for that, and it should not come off the clock. */
+  private built = new Set<string>();
+  private waiting = false;
   /** When the time was last sent. */
   private beatAt = 0;
   private send: Send;
@@ -199,27 +206,38 @@ export class Room {
     };
   }
 
-  /** Fills a fresh room from a save. Everybody starts out disconnected and comes back with their token. */
+  /**
+   * Fills a fresh room from a save. Everybody starts out disconnected and comes back with their token. The time the
+   * server was away is nobody's fault, so the clock and everything that waits for a moment move on by it.
+   */
   restore(saved: SavedRoom): void {
+    const lost = Math.max(0, this.now() - (saved.savedAt ?? this.now()));
+    // 0 stands for "never".
+    const later = (at: number): number => (at ? at + lost : at);
     this.phase = saved.phase;
     this.touched = saved.touched;
-    this.startedAt = saved.startedAt;
-    this.endsAt = saved.endsAt;
+    this.startedAt = later(saved.startedAt);
+    this.endsAt = later(saved.endsAt);
     this.wrong = saved.wrong;
-    this.exitAt = saved.exitAt;
-    this.players = new Map(saved.players.map((p) => [p.id, { ...p, online: false }]));
-    this.flags = new Map(saved.flags);
+    this.exitAt = later(saved.exitAt);
+    this.players = new Map(
+      saved.players.map((p) => [
+        p.id,
+        { ...p, online: false, movedAt: later(p.movedAt), chatAt: later(p.chatAt), pingAt: later(p.pingAt), ties: { ...p.ties, recent: p.ties.recent.map(later), until: later(p.ties.until) } },
+      ]),
+    );
+    this.flags = new Map(saved.flags.map(([flag, raised]) => [flag, later(raised)]));
     // The story may have been edited between the two runs.
     this.found = new Map(saved.found.filter(([id]) => Object.hasOwn(this.story.clues, id)));
     this.items = new Set(saved.items.filter((id) => Object.hasOwn(this.story.items, id)));
     this.threads = saved.threads;
-    this.jams = new Map(saved.jams);
+    this.jams = new Map(saved.jams.map(([id, { fails, until }]) => [id, { fails, until: later(until) }]));
     this.solved = new Set(saved.solved);
     this.derived = new Set(saved.derived);
-    this.events = new Map(saved.events.map(([i, due]) => [i, due < 0 ? Infinity : due]));
+    this.events = new Map(saved.events.map(([i, due]) => [i, due < 0 ? Infinity : later(due)]));
     this.hinted = new Set(saved.hinted);
-    this.nudgeAt = saved.nudgeAt;
-    this.round = saved.round ?? undefined;
+    this.nudgeAt = later(saved.nudgeAt);
+    this.round = saved.round ? { ...saved.round, since: later(saved.round.since), next: later(saved.round.next) } : undefined;
     this.ending = saved.ending ?? undefined;
   }
 
@@ -341,6 +359,11 @@ export class Room {
       return;
     }
     if (message.t === 'start') return this.start(player);
+    if (message.t === 'ready') {
+      this.built.add(player.id);
+      if (this.waiting) this.tickWaiting();
+      return;
+    }
     if (message.t === 'chat') return this.chat(player, message.text);
     if (this.phase !== 'playing') return;
     if (message.t === 'move') return this.move(player, message);
@@ -385,7 +408,20 @@ export class Room {
   }
 
   private tickClock(): void {
+    if (this.waiting) this.tickWaiting();
     if (this.phase === 'playing' && this.now() >= this.endsAt) this.finish(false);
+  }
+
+  /** Gives the time back in which somebody was still building the room, up to a minute. */
+  private tickWaiting(): void {
+    const late = [...this.players.values()].some((p) => p.online && !this.built.has(p.id));
+    const waited = this.now() - this.startedAt;
+    if (late && waited < WAIT_MS) return;
+    this.waiting = false;
+    const given = Math.min(waited, WAIT_MS);
+    this.startedAt += given;
+    this.endsAt += given;
+    this.broadcast({ t: 'clock', endsAt: this.endsAt, now: this.now() });
   }
 
   /** Once the way out is open, everybody online has to be in the exit, or the first one out has waited long enough. */
@@ -516,6 +552,7 @@ export class Room {
     this.startedAt = this.now();
     this.endsAt = this.startedAt + this.story.minutes * 60_000;
     this.touched = this.startedAt;
+    this.waiting = true;
     for (const p of this.players.values()) {
       p.stance = this.spawn(p.color);
       p.movedAt = this.startedAt;

@@ -3,7 +3,6 @@ import { sfx } from '../audio.ts';
 import type { Layout, NpcSpot, Vec3 } from '../shared/layout.ts';
 import { patrolAt } from '../shared/patrol.ts';
 import { Character } from './characters.ts';
-import { trail } from './fx.ts';
 import { sourceOf, type Source } from './lights.ts';
 
 export type Actor = {
@@ -26,7 +25,6 @@ export class Actors {
   readonly all = new Map<string, Actor>();
   /** Dr Harrow away from his desk: on his round, or standing where the lights have just failed. */
   private walker: Character | null = null;
-  private lantern: THREE.Group | null = null;
   readonly lanternLight: Source;
   private round: { phase: 'bell' | 'walk'; ms: number } | null = null;
   private haunting = 0;
@@ -54,7 +52,6 @@ export class Actors {
     const { root } = character;
     root.position.set(...spot.at);
     root.rotation.y = THREE.MathUtils.degToRad(spot.rot);
-    if (character.ghost) root.add(trail(0xcfe8f0, character.presence));
     if (spot.look === 'ghost-patient' && spot.crouch) {
       // Under a bed: flat on the floor, his face just clear of the edge.
       character.lie();
@@ -70,21 +67,7 @@ export class Actors {
     this.walker = await new Character('doctor', 'ghost-doctor').load();
     this.walker.root.visible = false;
     this.walker.presence.value = 0;
-    this.walker.root.add(trail(0xff6a50, this.walker.presence));
-    const lantern = new THREE.Group();
-    const iron = new THREE.MeshStandardMaterial({ color: 0x1a1210, roughness: 0.5, metalness: 0.6 });
-    const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.07, 0.15, 12), new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff5a20).multiplyScalar(3) }));
-    const cap = new THREE.Mesh(new THREE.ConeGeometry(0.085, 0.07, 12), iron);
-    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.085, 0.03, 12), iron);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.007, 6, 18), iron);
-    glass.position.y = -0.2;
-    cap.position.y = -0.09;
-    foot.position.y = -0.29;
-    ring.position.y = -0.01;
-    lantern.add(glass, cap, foot, ring);
-    lantern.visible = false;
-    this.lantern = lantern;
-    this.scene.add(this.walker.root, lantern);
+    this.scene.add(this.walker.root);
   }
 
   /** Whether he is there to be seen and spoken to. */
@@ -181,14 +164,8 @@ export class Actors {
     root.visible = presence.value > 0.01;
     walker.update(seconds);
 
-    const lantern = this.lantern!;
-    lantern.visible = this.lanternLight.on = root.visible && presence.value > 0.3;
-    if (!lantern.visible) return;
-    const fist = walker.bone('Fist.R');
-    if (fist) fist.getWorldPosition(lantern.position);
-    lantern.rotation.set(Math.sin(this.elapsed * 3.1) * 0.12, root.rotation.y, Math.sin(this.elapsed * 2.3) * 0.1);
-    this.lanternLight.at.copy(lantern.position);
-    this.lanternLight.at.y -= 0.2;
+    this.lanternLight.on = root.visible && presence.value > 0.3;
+    if (this.lanternLight.on) walker.flame(this.lanternLight.at);
   }
 
   private act(actor: Actor, seconds: number, eye: THREE.Vector3, idle: boolean): void {
@@ -209,7 +186,7 @@ export class Actors {
       if (distance > 0.04) {
         root.position.add(step.multiplyScalar(Math.min(1, (seconds * 1.5) / distance)));
         facing = Math.atan2(step.x, step.z);
-        if (!character.ghost) character.play('Walk');
+        if (!character.ghost) character.play('Walk', false, 1.6);
       } else if (actor.goal) {
         character.play('Idle');
         actor.linger -= seconds;

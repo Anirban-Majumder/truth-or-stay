@@ -2,12 +2,14 @@ import * as THREE from 'three/webgpu';
 import { float, hash, pass, screenCoordinate, screenUV, smoothstep, time, vec3 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { playNote, setListener, setNight, sfx } from './audio.ts';
+import { viewAngle } from './feel.ts';
 import { Walker, type Input } from './physics.ts';
+import { means, onPref, prefs, type Action } from './preferences.ts';
 import { PLAYER, STEP } from './shared/constants.ts';
 import type { Layout, Vec3 } from './shared/layout.ts';
 import type { PlayerInfo, ServerMessage, Stance } from './shared/protocol.ts';
 import { Avatar, PLAYER_COLOURS } from './world/avatar.ts';
-import { isFinger, onInputChange, usingTouch } from './touch.ts';
+import { input, isFinger, onInputChange } from './touch.ts';
 import { SETTINGS, sharpness, type Quality, type Settings } from './world/quality.ts';
 import { Resolution } from './world/resolution.ts';
 import { Meter } from './world/stats.ts';
@@ -27,6 +29,8 @@ type Hooks = {
   lockChanged(locked: boolean): void;
   /** Something was tapped that cannot be used from here. */
   missed?(target: Pointed): void;
+  /** The graphics chip let go of the picture, and nothing more will be drawn. */
+  lost?(): void;
   /** The crouch button was switched on or off. */
   low?(on: boolean): void;
 };
@@ -43,7 +47,12 @@ const FINGERTIP = 16;
 /** Metres between two footfalls. */
 const STRIDE = 0.78;
 const BLACKOUT = 2.1;
-const CROUCH = ['KeyC', 'ShiftLeft', 'ShiftRight'];
+/** As far up or down as a neck goes, in radians. */
+const NECK = 1.45;
+/** Seconds a player pushes against something before it counts as being in the way. */
+const STUCK = 0.35;
+/** Metres a jump gets the feet up. */
+const LEAP = 0.64;
 /** Everyone's torch: my own, and the glow of the others. */
 const MY_TORCH = 19;
 const THEIR_TORCH = 11;
@@ -59,7 +68,7 @@ const FLOORS: [RegExp, string][] = [
 
 export class Game {
   readonly world: World;
-  readonly camera = new THREE.PerspectiveCamera(72, 1, 0.05, 90);
+  readonly camera = new THREE.PerspectiveCamera(prefs.fov, 1, 0.05, 90);
   private renderer: THREE.WebGPURenderer;
   private pipeline: THREE.RenderPipeline | null = null;
   private scenePass: ReturnType<typeof pass> | null = null;
@@ -74,7 +83,6 @@ export class Game {
   private keys = new Set<string>();
   private yaw: number;
   private pitch = 0;
-  private sensitivity = 1;
   private eye: number = PLAYER.eye;
   /** Height the view still has to make up after a step, so that stairs do not jolt. */
   private jolt = 0;
@@ -91,7 +99,11 @@ export class Game {
   private cleanup = new AbortController();
   /** False while a panel is open: the body stands still and the mouse is free. */
   private controlling = true;
+  /** False while the room waits behind the lobby, whose buttons need the keys. */
+  private entered = false;
   private jumpHeld = false;
+  /** The jump button of a phone or a controller is down. */
+  private leaping = false;
   /** The crouch keys really held down, also while a panel is open. */
   private crouchKeys = new Set<string>();
   private stayDown = false;
@@ -141,6 +153,12 @@ export class Game {
       powerPreference: 'high-performance',
     });
     await renderer.init();
+    // Phones take the graphics memory back when another app wants it.
+    const stop = renderer.onDeviceLost;
+    renderer.onDeviceLost = (info) => {
+      stop.call(renderer, info);
+      hooks.lost?.();
+    };
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.shadowMap.enabled = settings.shadows;
     host.append(renderer.domElement);
@@ -187,18 +205,22 @@ export class Game {
     signal.addEventListener('abort', () => watch.disconnect());
     const stop = onInputChange((touch) => {
       this.stick.x = this.stick.y = 0;
+      this.leaping = false;
       if (touch && document.pointerLockElement) document.exitPointerLock();
     });
     signal.addEventListener('abort', stop);
+    signal.addEventListener('abort', onPref((name) => name === 'fov' && this.resize()));
     window.addEventListener(
       'keydown',
       (e) => {
-        if (CROUCH.includes(e.code) && !typing(e)) this.crouchKeys.add(e.code);
-        if (typing(e) || !this.controlling || e.ctrlKey || e.metaKey) return;
+        if (means(e.code, 'crouch') && !typing(e)) this.crouchKeys.add(e.code);
+        if (typing(e) || !this.entered || !this.controlling || e.ctrlKey || e.metaKey) return;
         this.keys.add(e.code);
-        if (e.code === 'Space') e.preventDefault();
-        if (e.code === 'Space' && !e.repeat) this.jumpHeld = true;
-        if (e.code === 'KeyE' && !e.repeat) this.use();
+        // Space and the arrows would scroll, and a quotation mark opens the search of some browsers.
+        if (e.code !== 'Escape' && !e.altKey && !/^F\d/.test(e.code)) e.preventDefault();
+        if (e.repeat) return;
+        if (means(e.code, 'jump')) this.jumpHeld = true;
+        if (means(e.code, 'use')) this.use();
       },
       { signal },
     );
@@ -249,8 +271,8 @@ export class Game {
         const locked = document.pointerLockElement === canvas;
         if (!this.controlling || (!locked && !dragging) || isFinger(e)) return;
         travelled += Math.abs(e.movementX) + Math.abs(e.movementY);
-        this.yaw -= e.movementX * LOOK_SPEED * this.sensitivity;
-        this.pitch = THREE.MathUtils.clamp(this.pitch - e.movementY * LOOK_SPEED * this.sensitivity, -1.45, 1.45);
+        const speed = LOOK_SPEED * prefs.lookMouse;
+        this.lookBy(-e.movementX * speed, -e.movementY * speed * (prefs.invertY ? -1 : 1));
       },
       { signal },
     );
@@ -259,7 +281,8 @@ export class Game {
 
   /** Hides the cursor and turns the mouse into looking. Some browsers refuse; dragging still works then. */
   async capture(): Promise<void> {
-    if (usingTouch()) return;
+    // Only a click or a key may ask for it.
+    if (input() !== 'keys') return;
     try {
       await this.renderer.domElement.requestPointerLock();
     } catch {
@@ -274,7 +297,7 @@ export class Game {
     this.keys.clear();
     // Still holding the key when the panel closes counts as holding it.
     if (on) for (const code of this.crouchKeys) this.keys.add(code);
-    this.jumpHeld = false;
+    this.jumpHeld = this.leaping = false;
     this.stick.x = this.stick.y = 0;
     if (!on && document.pointerLockElement) document.exitPointerLock();
   }
@@ -283,6 +306,7 @@ export class Game {
     const { clientWidth: width, clientHeight: height } = this.host;
     if (!width || !height) return;
     this.camera.aspect = width / height;
+    this.camera.fov = viewAngle(prefs.fov, width / height);
     this.camera.updateProjectionMatrix();
     // A window dragged to another screen may have changed its pixel ratio too.
     const fine = sharpness(this.settings, width, height, devicePixelRatio);
@@ -292,12 +316,7 @@ export class Game {
     this.renderer.setSize(width, height);
   }
 
-  /** How far the view turns for the same movement of the mouse. 1 is normal. */
-  setSensitivity(value: number): void {
-    this.sensitivity = THREE.MathUtils.clamp(Number.isFinite(value) ? value : 1, 0.3, 3);
-  }
-
-  // Fingers: see thumbs.ts
+  // Fingers and controllers: see thumbs.ts and pad.ts
 
   get canvas(): HTMLCanvasElement {
     return this.renderer.domElement;
@@ -316,17 +335,24 @@ export class Game {
   /** Turns the view by a drag of so many CSS pixels. */
   turn(dx: number, dy: number): void {
     if (!this.controlling) return;
-    const speed = THUMB_SPEED * this.sensitivity;
-    this.yaw -= dx * speed;
-    this.pitch = THREE.MathUtils.clamp(this.pitch - dy * speed * 0.85, -1.45, 1.45);
+    const speed = THUMB_SPEED * prefs.lookTouch;
+    this.lookBy(-dx * speed, -dy * speed * 0.85 * (prefs.invertY ? -1 : 1));
+  }
+
+  /** Turns the view by radians: to the left, and up. */
+  lookBy(yaw: number, pitch: number): void {
+    this.yaw += yaw;
+    this.pitch = THREE.MathUtils.clamp(this.pitch + pitch, -NECK, NECK);
+  }
+
+  /** Something under the crosshair can be used from here. */
+  get aimed(): boolean {
+    return this.pointed?.reach === 'ok';
   }
 
   jump(held: boolean): void {
-    if (!held) this.keys.delete('Space');
-    else if (this.controlling) {
-      this.keys.add('Space');
-      this.jumpHeld = true;
-    }
+    this.leaping = held && this.controlling;
+    if (this.leaping) this.jumpHeld = true;
   }
 
   get crouching(): boolean {
@@ -364,6 +390,7 @@ export class Game {
   }
 
   start(): void {
+    this.entered = true;
     this.last = performance.now();
     void this.renderer.setAnimationLoop(() => this.frame());
   }
@@ -489,10 +516,14 @@ export class Game {
 
   // The loop
 
+  private holds(action: Action): boolean {
+    for (const code of this.keys) if (means(code, action)) return true;
+    return false;
+  }
+
   private input(): Input {
-    const has = (...codes: string[]) => codes.some((c) => this.keys.has(c));
-    const forward = Number(has('KeyW', 'ArrowUp')) - Number(has('KeyS', 'ArrowDown'));
-    const right = Number(has('KeyD', 'ArrowRight')) - Number(has('KeyA', 'ArrowLeft'));
+    const forward = Number(this.holds('forward')) - Number(this.holds('back'));
+    const right = Number(this.holds('right')) - Number(this.holds('left'));
     const length = Math.hypot(forward, right) || 1;
     // A stick pushed halfway walks at half speed.
     const ahead = forward / length || this.stick.y;
@@ -503,8 +534,8 @@ export class Game {
     return {
       x: (-sin * ahead + cos * aside) / over,
       z: (-cos * ahead - sin * aside) / over,
-      jump: this.jumpHeld || has('Space'),
-      crouch: this.controlling ? this.low || has(...CROUCH) : this.stayDown,
+      jump: this.jumpHeld || this.leaping || this.holds('jump'),
+      crouch: this.controlling ? this.low || this.holds('crouch') : this.stayDown,
     };
   }
 
@@ -535,10 +566,11 @@ export class Game {
       walker.step(input);
       // The controller asks for a press, and remembers it for a moment itself. Holding the key jumps again on landing.
       this.jumpHeld = false;
-      input.jump = this.keys.has('Space') && walker.grounded;
+      input.jump = (this.leaping || this.holds('jump')) && walker.grounded;
       this.backlog -= STEP;
       this.tread(flying);
     }
+    this.feelAhead(input, seconds);
     this.sendIn -= seconds;
     if (this.sendIn <= 0) {
       this.sendIn = MOVE_EVERY;
@@ -549,6 +581,24 @@ export class Game {
         this.hooks.move(stance);
       }
     }
+  }
+
+  /** What the player pushes against and could get past: a gap to crawl into, or an edge to climb. */
+  ahead: 'low' | 'high' | null = null;
+  private pushing = 0;
+
+  private feelAhead({ x, z }: Input, seconds: number): void {
+    const { walker } = this;
+    const [px, y, pz] = walker.feet;
+    const push = Math.hypot(x, z);
+    const slow = Math.hypot(px - walker.before[0], pz - walker.before[2]) < 0.004;
+    this.pushing = push > 0.5 && slow && walker.grounded && !walker.crouched ? this.pushing + seconds : 0;
+    if (this.pushing < STUCK) return void (this.ahead = null);
+    if (this.ahead) return;
+    const at = (far: number, up: number): Vec3 => [px + (x / push) * far, y + up, pz + (z / push) * far];
+    if (walker.fits(at(0.45, 0), PLAYER.crouchHeight) && !walker.fits(at(0.45, 0), PLAYER.height)) this.ahead = 'low';
+    // Not over a fence with nothing behind it: there has to be something to stand on.
+    else if (walker.fits(at(0.45, LEAP), PLAYER.height) && (walker.ray(at(0.45, LEAP), [0, -1, 0], LEAP - 0.2) ?? 0) > 0) this.ahead = 'high';
   }
 
   /** Footfalls, landings, and the sway of walking. */
@@ -564,7 +614,7 @@ export class Game {
     }
     if (flying && this.falling > 1.5) {
       sfx('land', { gain: Math.min(0.6, this.falling / 10) });
-      this.jolt = Math.max(this.jolt, Math.min(0.12, this.falling * 0.02));
+      if (!prefs.calm) this.jolt = Math.max(this.jolt, Math.min(0.12, this.falling * 0.02));
       this.stepIn = STRIDE / 2;
     }
     this.falling = 0;
@@ -596,11 +646,11 @@ export class Game {
     const t = Math.min(1, this.backlog / STEP);
     const [ax, ay, az] = walker.before;
     const [bx, by, bz] = walker.feet;
-    const moving = walker.grounded && Math.hypot(bx - ax, bz - az) > 0.008 ? 1 : 0;
+    const moving = !prefs.calm && walker.grounded && Math.hypot(bx - ax, bz - az) > 0.008 ? 1 : 0;
     this.swing += (moving - this.swing) * Math.min(1, seconds * 8);
     const phase = (this.bob / STRIDE) * Math.PI;
     this.shake = Math.max(0, this.shake - seconds);
-    const quake = this.shake * this.shake * 0.05;
+    const quake = prefs.calm ? 0 : this.shake * this.shake * 0.05;
     camera.position.set(ax + (bx - ax) * t, ay + (by - ay) * t + this.eye + this.jolt + Math.cos(phase * 2) * 0.014 * this.swing, az + (bz - az) * t);
     camera.position.x += Math.sin(this.last * 0.09) * quake;
     camera.position.y += Math.sin(this.last * 0.11) * quake;
@@ -629,14 +679,14 @@ export class Game {
   }
 
   /** Metres to whatever the player faces. */
-  private ahead = 3;
+  private facing = 3;
 
   private torchlight(seconds: number): void {
     const [mine, ...others] = this.world.lighting.torches;
     if (!mine) return;
     const { camera } = this;
     // Eyes adjust: a page held up to the lamp should be readable, not a white patch.
-    const goal = this.torchOn ? MY_TORCH * THREE.MathUtils.clamp(this.ahead / 3.2, 0.2, 1) : 0;
+    const goal = this.torchOn ? MY_TORCH * THREE.MathUtils.clamp(this.facing / 3.2, 0.2, 1) : 0;
     // Lit from the first frame; after that it follows.
     const pace = this.torchAim.lengthSq() === 0 ? 1 : Math.min(1, seconds * (this.torchOn ? 7 : 25));
     mine.intensity += (goal - mine.intensity) * pace;
@@ -671,7 +721,7 @@ export class Game {
     this.lookIn = LOOK_EVERY;
     const level = Math.cos(this.pitch);
     const direction: Vec3 = [-Math.sin(this.yaw) * level, Math.sin(this.pitch), -Math.cos(this.yaw) * level];
-    if (this.world.dark) this.ahead = this.walker.ray(this.eyePoint(), direction, 6) ?? 6;
+    if (this.world.dark) this.facing = this.walker.ray(this.eyePoint(), direction, 6) ?? 6;
     const found = this.controlling ? this.world.pointed(this.eyePoint(), direction, this.stance()) : null;
     const same = found?.id === this.pointed?.id && found?.reach === this.pointed?.reach;
     this.pointed = found;
@@ -692,7 +742,7 @@ export class Game {
     hold: (keys: string[]) => void (this.keys = new Set(keys)),
     step: (seconds: number, keys: string[] = []) => {
       this.keys = new Set(keys);
-      this.jumpHeld = keys.includes('Space');
+      this.jumpHeld = this.holds('jump');
       for (let t = 0; t < seconds; t += 0.1) this.advance(Math.min(0.1, seconds - t));
       this.keys.clear();
     },

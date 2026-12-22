@@ -62,6 +62,7 @@ export function parse(raw: string): ClientMessage | null {
     case 'resume':
       return str(m.code) && str(m.token) ? { t: 'resume', code: code(m.code), token: m.token, takeover: m.takeover === true } : null;
     case 'start':
+    case 'ready':
     case 'leave':
       return { t: m.t };
     case 'move':

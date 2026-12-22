@@ -1,0 +1,58 @@
+/* How to play, and the credits: printed on the same paper as the poster. */
+
+.programme {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  width: 66rem;
+  padding: 0;
+  overflow: hidden;
+  background: radial-gradient(120% 120% at 50% 40%, transparent 60%, rgb(110 70 20 / 0.32)), var(--paper);
+  border: 0;
+  color: var(--ink);
+  outline: 3px solid var(--tent);
+  outline-offset: -10px;
+}
+.programme:focus { outline: 3px solid var(--tent) !important; outline-offset: -10px; }
+.programme .body { overflow: auto; margin: 13px 13px 0; padding: 0.8rem 1.7rem 0.7rem; }
+.programme .body:focus-visible { outline-offset: -4px; }
+.programme :focus-visible { outline-color: var(--tent); }
+.programme h2 { color: var(--tent); font: 400 2.3rem/1.15 'Rye', serif; text-align: center; }
+.programme h3 { font: 400 1.2rem/1.25 'Rye', serif; }
+.programme > .actions { justify-content: center; margin: 0 13px 13px; padding: 0.7rem; border-top: 1px solid rgb(34 27 20 / 0.25); }
+.programme > .actions button { min-width: 9rem; background: var(--tent); border-color: var(--tent); color: #fff6de; font: 400 1.05rem 'Rye', serif; }
+
+.howto ol { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.7rem 1.6rem; margin-top: 0.6rem; counter-reset: step; }
+.howto li { counter-increment: step; }
+.howto svg { display: block; width: 100%; height: auto; aspect-ratio: 2.1; margin-bottom: 0.4rem; }
+.howto h3 { color: var(--tent); }
+.howto h3::before { content: counter(step) '. '; }
+.howto li p { line-height: 1.35; }
+
+.credits { width: 56rem; }
+.credits h2:not(:first-child) { margin-top: 1.6rem; padding-top: 1.2rem; border-top: 3px double rgb(34 27 20 / 0.5); }
+.credits .body > p { margin: 0.6rem auto; max-width: 40rem; text-align: center; text-wrap: balance; }
+.credits a { color: var(--tent); font-weight: 700; text-underline-offset: 3px; }
+.cast { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem 2.4rem; margin: 1.1rem 0; }
+.cast h3 { margin-bottom: 0.4rem; padding-bottom: 0.2rem; border-bottom: 1px solid var(--ink); }
+.cast li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 1rem; padding: 0.22rem 0; line-height: 1.3; }
+.cast li a { grid-column: 1 / -1; justify-self: start; }
+.credits small { opacity: 0.85; }
+.plain { display: grid; gap: 0.6rem; max-width: 40rem; margin: 0.8rem auto 0; }
+
+[data-input='touch'] {
+  .cast li a, .credits .body > p a { min-width: 2.75rem; min-height: 2.75rem; display: inline-grid; align-items: center; }
+
+  @media (max-height: 560px), (max-width: 640px) {
+    .programme { outline: 0 !important; }
+    .programme .body { margin: 0; padding: 0.7rem max(1.2rem, var(--right)) 1rem max(1.2rem, var(--left)); }
+    .programme h2 { font-size: 1.6rem; }
+    .programme h3 { font-size: 1.05rem; }
+    .programme > .actions { margin: 0; padding: 0.4rem var(--right) var(--bottom) var(--left); background: #d9cba6; }
+    .howto ol { gap: 0.9rem 1.1rem; margin-top: 0.5rem; }
+    .howto li p { font-size: calc(1rem * var(--read)); line-height: 1.28; }
+  }
+
+  @media (max-width: 640px) {
+    .howto ol, .cast { grid-template-columns: 1fr; }
+  }
+}

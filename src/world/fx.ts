@@ -111,21 +111,6 @@ export function flames(boxes: Box[], share: number): THREE.Sprite {
   return swarm(spots.length / 3, material);
 }
 
-/** Specks of itself that a ghost leaves in the air. Add to the ghost's root. */
-export function trail(tint: number, presence: Dial): THREE.Sprite {
-  const count = 22;
-  const seed = seeds(count);
-  const material = new THREE.SpriteNodeMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending });
-  const age = time.mul(seed.w.mul(0.14).add(0.1)).add(seed.x).fract();
-  const a = seed.y.mul(6.283).add(age.mul(1.8));
-  const r = seed.z.mul(0.3).add(0.1).add(age.mul(0.22));
-  material.positionNode = vec3(sin(a).mul(r), age.mul(1.3).add(seed.w.mul(0.2)), sin(a.add(1.571)).mul(r).sub(age.mul(0.25))) as never;
-  material.scaleNode = vec2(seed.z.mul(0.016).add(0.008)) as never;
-  material.colorNode = vec3(...new THREE.Color(tint).toArray()) as never;
-  material.opacityNode = disc(0.45).mul(smoothstep(0, 0.15, age)).mul(smoothstep(1, 0.4, age)).mul(0.65).mul(presence) as never;
-  return swarm(count, material);
-}
-
 /** A beam of light in dusty air. It is only a cone drawn softly, so it costs next to nothing. */
 export function beam(from: THREE.Vector3, to: THREE.Vector3, radius: number, tint: number, strength: number | Dial): THREE.Mesh {
   const length = from.distanceTo(to);

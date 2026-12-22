@@ -1,0 +1,40 @@
+/* A controller plays: <html data-pad>, set in src/touch.ts. Its buttons are drawn as round badges. */
+.legend { display: none; }
+
+[data-pad] {
+  &, * { cursor: none !important; }
+  kbd:not(.keep, [data-cap]) { display: none; }
+  kbd[data-cap] { display: inline-block; }
+  kbd:is(.keep, [data-cap]) { min-width: 1.75em; padding: 0 0.42em; border: 1.5px solid rgb(239 232 218 / 0.75); border-radius: 2em; background: #17120f; color: var(--chalk); font: 700 0.86em/1.62 var(--body); text-shadow: none; }
+  kbd:empty { display: none; }
+  &[data-pad='xbox'] {
+    [data-button='a'] { color: #7bd66b; border-color: #7bd66b; }
+    [data-button='b'] { color: #ff7a6b; border-color: #ff7a6b; }
+    [data-button='x'] { color: #74b6ff; border-color: #74b6ff; }
+    [data-button='y'] { color: #ffd14d; border-color: #ffd14d; }
+  }
+
+  /* The room keeps its line of buttons, and the thumbs are put away. */
+  .thumbs { display: none; }
+  .hud .keys { display: flex; }
+  .hud:not(:only-child) .keys { display: none; }
+  .hud .keys button { min-height: 0; }
+
+  /* What has the focus must be seen from a sofa. */
+  :is(button, input, select, textarea, a, summary, [tabindex='0']):focus { outline: 3px solid var(--chalk); outline-offset: 3px; box-shadow: 0 0 0 3px #000, 0 0 16px 6px color-mix(in srgb, var(--accent) 70%, transparent); }
+  label:has(input:is([type='radio'], [type='checkbox']):focus) { outline: 3px solid var(--chalk); outline-offset: 2px; }
+  .pin:focus-within { z-index: 6; }
+  .pin .card-face:focus { outline: 4px solid #fff !important; }
+
+  /* The free strip under a panel says what the buttons do. Chat keeps to its left and news to its right. */
+  .hud:not(:only-child) .legend:not(:empty) { position: absolute; left: 50%; bottom: 0.3rem; z-index: 10; translate: -50% 0; display: flex; gap: 1.1rem; padding: 0.1rem 0.9rem; background: rgb(0 0 0 / 0.8); font-size: 1rem; white-space: nowrap; text-shadow: none; }
+  .hud:not(:only-child) .low-left { width: 25vw; }
+  .hud:not(:only-child) .toasts { width: 25vw; }
+}
+
+/* On a phone the panels reach the lower edge, so there the badges on the buttons have to do. */
+@media (max-height: 560px) {
+  [data-pad][data-input='touch'] .hud .legend { display: none !important; }
+  [data-pad][data-input='touch'] .hud:only-child .keys { right: var(--right); top: var(--top); bottom: auto; font-size: 13px; }
+  [data-pad][data-input='touch'] .hud:only-child .toasts { right: var(--right); }
+}

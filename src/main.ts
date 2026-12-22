@@ -5,6 +5,7 @@ import '@fontsource/alegreya-sans/latin-400.css';
 import '@fontsource/alegreya-sans/latin-400-italic.css';
 import '@fontsource/alegreya-sans/latin-700.css';
 import './ui/style.css';
+import './ui/comfort.ts';
 import { App } from './app.ts';
 
 const stage = document.getElementById('stage')!;

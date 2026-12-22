@@ -1,6 +1,6 @@
 import { sfx } from '../audio.ts';
 import type { Claim, Clue, LockView } from '../shared/protocol.ts';
-import { usingTouch } from '../touch.ts';
+import { usingPad, usingTouch } from '../touch.ts';
 import { h, plural } from './dom.ts';
 import type { Body } from './locks.ts';
 import { clueFace } from './reading.ts';
@@ -170,7 +170,8 @@ export function statement(lock: Extract<LockView, { kind: 'statement' }>, cards:
     proving = on;
     draw();
     // Not the search field on touch: that would bring up the keyboard over the cards.
-    desk.querySelector<HTMLElement>(on ? (usingTouch() ? 'button' : 'input') : '.slot')?.focus({ preventScroll: true });
+    if (on && usingPad()) desk.querySelector<HTMLElement>('.evidence button')?.focus({ preventScroll: true });
+    else desk.querySelector<HTMLElement>(on ? (usingTouch() ? 'button' : 'input') : '.slot')?.focus({ preventScroll: true });
   }
 
   function draw(): void {

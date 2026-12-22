@@ -1,22 +1,23 @@
 import { sfx } from '../audio.ts';
 import type { Item, PlayerInfo, StoryId } from '../shared/protocol.ts';
 import { Thumbs, type Drive } from '../thumbs.ts';
-import { how, onInputChange, usingTouch } from '../touch.ts';
+import { how, input, onInputChange, type Cap } from '../touch.ts';
 import type { Pointed } from '../world/world.ts';
+import { capOf } from './caps.ts';
+import { Captions } from './captions.ts';
 import { Chat, type Line } from './chat.ts';
+import { words, type Tip } from './coach.ts';
 import { dot, h } from './dom.ts';
 
-type Hint = 'move' | 'use' | 'board';
-const HINTS: Record<Hint, [keys: string[], text: string]> = {
-  move: [['W', 'A', 'S', 'D'], 'to walk, and the mouse to look'],
-  use: [['E'], 'when something has a name, to touch, open or talk'],
-  board: [['N'], 'to see what the team has found'],
-};
-
-const THUMB_HINTS: Record<Hint, string> = {
-  move: 'Left thumb to walk, right thumb to look',
-  use: 'Tap a thing to touch, open or talk',
-  board: 'Tap Board to see what the team has found',
+/** What the buttons of a controller do in each kind of panel. */
+type Legend = 'intro' | 'read' | 'talk' | 'lock' | 'notebook' | 'menu';
+const LEGENDS: Record<Legend, [Cap, string][]> = {
+  intro: [],
+  read: [],
+  talk: [['use', 'Choose'], ['escape', 'Goodbye']],
+  lock: [['use', 'Try or press'], ['notebook', 'Board'], ['escape', 'Step back']],
+  notebook: [['use', 'Read'], ['tie', 'Tie string'], ['next', 'Next card'], ['carry', 'Hold to move'], ['escape', 'Back']],
+  menu: [['use', 'Choose'], ['escape', 'Back']],
 };
 const TOO_LOW = 'Too high from here. Climb on something.';
 
@@ -36,7 +37,10 @@ export class Hud {
   private patrolNote = h('div', { className: 'patrol', role: 'alert', hidden: true });
   private hintLine = h('p', { className: 'hint' });
   private blackout = h('div', { className: 'blackout', role: 'alert', hidden: true });
-  private hints: Hint[] = [];
+  private legend = h('p', { className: 'legend', 'aria-hidden': 'true' });
+  private tipShown: Tip | null = null;
+  private guide: string;
+  private noTips: () => void;
   private crouched = false;
   private covered = false;
   private round: 'bell' | 'walk' | 'gone' = 'gone';
@@ -51,14 +55,18 @@ export class Hud {
   private stopListening: () => void;
   readonly thumbs: Thumbs;
   readonly chat: Chat;
+  readonly captions: Captions;
   readonly root: HTMLElement;
 
-  constructor(code: string, story: StoryId, history: Line[], actions: { notebook(): void; menu(): void; chat(): void; say(text: string): void; point?(): void }, drive?: Drive) {
+  constructor(code: string, story: StoryId, history: Line[], actions: { notebook(): void; menu(): void; chat(): void; say(text: string): void; point?(): void; noTips?(): void }, drive?: Drive & { stance(): { p: [number, number, number]; yaw: number } }) {
     this.chat = new Chat(actions.say, history, true);
-    const { notebook, menu, chat, point = () => {} } = actions;
+    const { notebook, menu, chat, point = () => {}, noTips = () => {} } = actions;
+    this.noTips = noTips;
+    this.guide = story === 'ward' ? 'Agnes' : 'Pip';
+    this.captions = new Captions(() => drive?.stance() ?? null);
     this.thumbs = new Thumbs(story, { notebook, menu, chat, point }, drive);
-    const key = (letter: string, label: string, onclick: () => void, extra?: HTMLElement) =>
-      h('button', { type: 'button', tabIndex: -1, onclick }, h('kbd', {}, letter), label, extra);
+    const key = (letter: Cap, label: string, onclick: () => void, extra?: HTMLElement) =>
+      h('button', { type: 'button', tabIndex: -1, onclick }, capOf(letter), label, extra);
     this.root = h(
       'div',
       { className: 'hud' },
@@ -69,15 +77,16 @@ export class Hud {
       this.crosshair,
       this.prompt,
       this.freeNote,
-      h('div', { className: 'middle' }, this.subtitle, this.captionLine, this.hintLine),
+      h('div', { className: 'middle' }, this.captions.root, this.subtitle, this.captionLine, this.hintLine),
       this.toasts,
+      this.legend,
       h(
         'div',
         { className: 'keys' },
-        story === 'ward' && h('span', {}, h('kbd', {}, 'F'), 'Torch'),
-        key('T', 'Chat', actions.chat),
-        key('M', 'Menu', actions.menu),
-        key('N', 'Board', actions.notebook, this.badge),
+        story === 'ward' && h('span', {}, capOf('torch'), 'Torch'),
+        key('chat', 'Chat', actions.chat),
+        key('menu', 'Menu', actions.menu),
+        key('notebook', 'Board', actions.notebook, this.badge),
       ),
       this.thumbs.root,
       this.blackout,
@@ -91,7 +100,7 @@ export class Hud {
     );
     this.stopListening = onInputChange(() => {
       this.point(this.target);
-      this.showHint();
+      this.tip(this.tipShown, true);
       this.drawPatrol();
     });
     this.ticking = window.setInterval(() => this.tick(), 200);
@@ -100,6 +109,7 @@ export class Hud {
   dispose(): void {
     this.stopListening();
     this.thumbs.dispose();
+    this.captions.dispose();
     clearInterval(this.ticking);
     clearTimeout(this.speakTimer);
     clearTimeout(this.captionTimer);
@@ -156,12 +166,18 @@ export class Hud {
     this.crosshair.className = `crosshair ${target ? (target.reach === 'ok' ? 'on' : 'off') : ''}`;
     if (!target) return this.prompt.replaceChildren();
     const name = h('strong', {}, target.label);
+    const touch = input() === 'touch';
     // On touch the Use button says it.
-    if (target.reach === 'ok' && usingTouch()) this.prompt.replaceChildren();
-    else if (target.reach === 'ok') this.prompt.replaceChildren(h('kbd', {}, 'E'), name);
-    else if (target.reach === 'stand') this.prompt.replaceChildren(name, h('span', {}, ...(usingTouch() ? [how('crouch')] : [h('kbd', {}, 'C'), 'Hold to crouch'])));
+    if (target.reach === 'ok' && touch) this.prompt.replaceChildren();
+    else if (target.reach === 'ok') this.prompt.replaceChildren(capOf('use'), name);
+    else if (target.reach === 'stand') this.prompt.replaceChildren(name, h('span', {}, ...(touch ? [how('crouch')] : [capOf('crouch'), input() === 'pad' ? 'Crouch' : 'Hold to crouch'])));
     else if (target.reach === 'low') this.prompt.replaceChildren(name, h('span', {}, TOO_LOW));
     else this.prompt.replaceChildren(name, h('span', {}, 'Step closer'));
+  }
+
+  /** The crosshair closes for a moment, as a sign that the press was heard. */
+  pressed(): void {
+    this.crosshair.animate?.([{ scale: 1 }, { scale: 0.55 }, { scale: 1 }], { duration: 170, easing: 'ease-out' });
   }
 
   /** Says why a thing that was tapped does nothing. */
@@ -170,7 +186,8 @@ export class Hud {
   }
 
   /** `free`: the mouse is loose, so say how to get back to looking around. `covered`: a panel is open. */
-  setFree(free: boolean, covered: boolean): void {
+  setFree(free: boolean, covered: boolean, kind?: Legend): void {
+    this.legend.replaceChildren(...(kind ? LEGENDS[kind] : []).map(([name, does]) => h('span', {}, capOf(name), does)));
     this.covered = covered;
     this.drawPatrol();
     this.root.classList.toggle('free', free);
@@ -222,23 +239,14 @@ export class Hud {
     this.offline.hidden = !offline;
   }
 
-  // The first minute
+  // The first minutes: see coach.ts
 
-  teach(): void {
-    this.hints = ['move', 'use', 'board'];
-    this.showHint();
-  }
-
-  learned(hint: Hint): void {
-    if (!this.hints.includes(hint)) return;
-    this.hints = this.hints.filter((x) => x !== hint);
-    this.showHint();
-  }
-
-  private showHint(): void {
-    const next = this.hints[0];
-    if (next && usingTouch()) this.hintLine.replaceChildren(THUMB_HINTS[next]);
-    else this.hintLine.replaceChildren(...(next ? [...HINTS[next][0].map((k) => h('kbd', {}, k)), HINTS[next][1]] : []));
+  tip(tip: Tip | null, again = false): void {
+    if (tip === this.tipShown && !again) return;
+    this.tipShown = tip;
+    if (!tip) return this.hintLine.replaceChildren();
+    const says = words(tip, input(), this.guide).map((part) => (typeof part === 'string' ? h('span', {}, part) : capOf(part.cap)));
+    this.hintLine.replaceChildren(...says, h('button', { type: 'button', tabIndex: -1, className: 'no-tips', onclick: () => this.noTips() }, capOf('quiet'), 'No more tips'));
   }
 
   // The round
@@ -260,7 +268,9 @@ export class Hud {
     this.patrolNote.hidden = !out;
     if (!out) return;
     const covered = this.covered ? 'Close this and ' : '';
-    const ask = usingTouch() ? [`You are standing. ${covered ? `${covered}tap` : 'Tap'} Crouch.`] : [`You are standing. ${covered ? `${covered}hold` : 'Hold'} `, h('kbd', {}, 'C'), ' to crouch.'];
+    const verb = { keys: 'hold', touch: 'tap', pad: 'press' }[input()];
+    const does = covered ? `${covered}${verb}` : `${verb[0]!.toUpperCase()}${verb.slice(1)}`;
+    const ask = input() === 'touch' ? [`You are standing. ${does} Crouch.`] : [`You are standing. ${does} `, capOf('crouch'), ' to crouch.'];
     this.patrolNote.replaceChildren(
       h('strong', {}, this.round === 'bell' ? 'He is coming. Get down.' : 'He is walking the ward.'),
       this.crouched ? h('span', {}, 'You are crouched. Stay low until he is gone.') : h('span', {}, ...ask),

@@ -30,11 +30,11 @@ export const dot = (seat: number): HTMLElement => h('i', { className: 'dot', sty
 
 export const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 
-export function copy(text: string, button: HTMLButtonElement): void {
+export function copy(text: string, button: HTMLButtonElement, what: 'url' | 'text' = 'url'): void {
   // A phone passes a link on to a chat, not to a clipboard.
-  if (usingTouch() && navigator.share) return void navigator.share({ title: 'Mystery Rooms', url: text }).catch(() => {});
+  if (usingTouch() && navigator.share) return void navigator.share({ title: 'Mystery Rooms', [what]: text }).catch(() => {});
   const said = button.textContent;
-  const byHand = () => void prompt('Copy this link', text);
+  const byHand = () => void prompt(what === 'url' ? 'Copy this link' : 'Copy this text', text);
   // Without HTTPS there is no clipboard, so show the text to copy by hand.
   if (!navigator.clipboard) return byHand();
   navigator.clipboard.writeText(text).then(() => {

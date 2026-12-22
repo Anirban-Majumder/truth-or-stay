@@ -1,6 +1,7 @@
 import * as THREE from 'three/webgpu';
 import { float, lights, normalWorld, normalWorldGeometry, texture, uv, vec3 } from 'three/tsl';
 import { GLTFLoader, type GLTF } from 'three/addons/loaders/GLTFLoader.js';
+import { asset } from '../assets.ts';
 import type { StoryId } from '../shared/protocol.ts';
 import { boxUV, namedMaterial } from './materials.ts';
 import { mergeStatic } from './merge.ts';
@@ -22,11 +23,12 @@ export type BakedInfo = {
 
 export type Baked = { info: BakedInfo; scene: THREE.Group; map: THREE.Texture | null };
 
-/** The mesh comes gzipped, whatever the server does. Its name (.glbz) keeps servers from unpacking it on their own. */
+/** Gzipped in the repository (.glbz, so that no server unpacks it on its own); a build has it plain, and the server squeezes it better. */
 async function room(id: StoryId): Promise<GLTF> {
-  const { ok, status, body } = await fetch(`/models/baked/${id}.glbz`);
+  const { ok, status, body, url } = await fetch(asset(`/models/baked/${id}.glbz`));
   if (!ok || !body) throw new Error(`status ${status}`);
-  return new GLTFLoader().parseAsync(await new Response(body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(), '');
+  const plain = url.endsWith('.glbz') ? body.pipeThrough(new DecompressionStream('gzip')) : body;
+  return new GLTFLoader().parseAsync(await new Response(plain).arrayBuffer(), '');
 }
 
 /**
@@ -36,7 +38,7 @@ async function room(id: StoryId): Promise<GLTF> {
 export async function loadBaked(id: StoryId): Promise<Baked | null> {
   if (new URLSearchParams(location.search).has('nobake')) return null;
   try {
-    const index = (await (await fetch('/models/baked/index.json')).json()) as Partial<Record<StoryId, BakedInfo>>;
+    const index = (await (await fetch(asset('/models/baked/index.json'))).json()) as Partial<Record<StoryId, BakedInfo>>;
     const info = index[id];
     if (!info) return null;
     const [{ scene }, map] = await Promise.all([

@@ -115,7 +115,11 @@ test('a dropped player returns to the same seat with everything intact', async (
   back.send({ t: 'resume', code, token: 'wrong', takeover: false });
   expect((await back.next('error')).reason).toBe('bad');
   back.send({ t: 'resume', code, token: you.token, takeover: false });
-  expect(await back.next('welcome')).toMatchObject({ you, phase: 'playing', board, endsAt, team: { clues: [{ id: 'card' }] } });
+  const welcome = await back.next('welcome');
+  expect(welcome).toMatchObject({ you, phase: 'playing', board, team: { clues: [{ id: 'card' }] } });
+  // Only the moment in which there was no server is given back.
+  expect(welcome.endsAt).toBeGreaterThanOrEqual(endsAt);
+  expect(welcome.endsAt).toBeLessThan(endsAt + 2000);
 });
 
 test('a seat in use is only taken over on request, and the old window is told', async () => {
@@ -214,6 +218,31 @@ test('scripts and models go out gzipped, pictures as they are, and a new build i
   expect(await gzipped(join(dir, 'gone.js'), 'a')).toBeNull();
 });
 
+test('a built file goes out in its best compression, and is kept for good when its address says what is in it', async () => {
+  const dist = temporary();
+  writeFileSync(join(dist, 'index.html'), '<!doctype html><title>page</title>');
+  writeFileSync(join(dist, 'chair.glb'), 'plain');
+  writeFileSync(join(dist, 'chair.glb.br'), Bun.zstdCompressSync('not really brotli'));
+  const server = startServer(0, { stories: { circus: story, ward: story }, dist });
+  cleanups.push(() => server.stop());
+  const get = (path: string, accept: string) => fetch(`http://127.0.0.1:${server.port}${path}`, { headers: { 'accept-encoding': accept }, decompress: false } as RequestInit);
+
+  const best = await get('/chair.glb?v=abc', 'gzip, br');
+  expect(best.headers.get('content-encoding')).toBe('br');
+  expect(best.headers.get('content-type')).toBe('model/gltf-binary');
+  expect(best.headers.get('cache-control')).toContain('immutable');
+  expect((await get('/chair.glb?v=abc', 'gzip')).headers.get('content-encoding')).toBe('gzip');
+  const plain = await get('/chair.glb', 'identity');
+  expect(plain.headers.get('content-encoding')).toBeNull();
+  expect(plain.headers.get('cache-control')).toBe('no-cache');
+  expect(await plain.text()).toBe('plain');
+
+  // A room link holds a code, and a rejoin link a seat: neither goes to other sites, and other sites cannot frame the game.
+  const page = await get('/?room=ABCDE&seat=x', 'identity');
+  expect(page.headers.get('referrer-policy')).toBe('no-referrer');
+  expect(page.headers.get('content-security-policy')).toContain("frame-ancestors 'self'");
+});
+
 test('games survive a restart of the server', async () => {
   const saveTo = join(temporary(), 'data', 'rooms.json');
   const first = serve(saveTo);
@@ -228,7 +257,11 @@ test('games survive a restart of the server', async () => {
   const second = serve(saveTo);
   const back = await connect(second.port);
   back.send({ t: 'resume', code, token: you.token, takeover: false });
-  expect(await back.next('welcome')).toMatchObject({ you, phase: 'playing', board, endsAt, team: { clues: [{ id: 'card' }] } });
+  const welcome = await back.next('welcome');
+  expect(welcome).toMatchObject({ you, phase: 'playing', board, team: { clues: [{ id: 'card' }] } });
+  // Only the moment in which there was no server is given back.
+  expect(welcome.endsAt).toBeGreaterThanOrEqual(endsAt);
+  expect(welcome.endsAt).toBeLessThan(endsAt + 2000);
   const late = await connect(second.port);
   late.send({ t: 'join', code, name: 'Late' });
   expect((await late.next('error')).reason).toBe('started');

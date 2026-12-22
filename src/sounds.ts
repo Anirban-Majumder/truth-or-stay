@@ -1,4 +1,4 @@
-/** Recipes for every sound, made from oscillators and noise. `audio.ts` plays them. */
+/** Recipes for sounds made from oscillators and noise: a stand-in for every recording, and the only version of a few. `audio.ts` plays them. */
 
 export type Tone = { freq: number; to?: number; length: number; gain?: number; type?: OscillatorType; delay?: number; attack?: number; wobble?: number };
 export type Hiss = { freq: number; to?: number; length: number; gain: number; q?: number; delay?: number; attack?: number; type?: BiquadFilterType };
@@ -193,7 +193,7 @@ export const effects: Record<string, (k: Kit) => void> = {
   // Voices
   voice: (k) => {
     const base = rand(130, 260);
-    for (let i = 0; i < 4; i++) k.tone({ freq: base * rand(1, 1.3), to: base * rand(0.9, 1.15), length: 0.085, gain: 0.05, type: 'triangle', delay: i * 0.085, attack: 0.012 });
+    for (let i = 0; i < 4; i++) k.tone({ freq: base * rand(1, 1.3), to: base * rand(0.9, 1.15), length: 0.085, gain: 0.08, type: 'triangle', delay: i * 0.085, attack: 0.012 });
   },
   whisper: (k) => murmur(k, 15, 0.13, 0, 0.15),
   recording: (k) => {

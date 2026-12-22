@@ -66,6 +66,9 @@ body[data-story='ward'] .hud .thumb { --round: 12px; }
 .hud .main .crouch[aria-pressed='true'] { border-color: var(--chalk); background: var(--accent); color: var(--ink); text-shadow: none; box-shadow: 0 0 14px color-mix(in srgb, var(--accent) 60%, transparent); }
 .hud .main .crouch[aria-pressed='true'] svg { fill: var(--ink); }
 
+/* Tips: the way out of them is a proper target for a thumb. */
+[data-input='touch'] .hint .no-tips { position: relative; min-height: 0; margin-left: 0; border-left: 0; font-size: 13px; text-decoration: underline; }
+[data-input='touch'] .hint .no-tips::after { content: ''; position: absolute; inset: -12px -8px; }
 /* What else is on screen makes way for thumbs and corners. */
 [data-input='touch'] .hud .who { left: var(--left); top: var(--top); }
 [data-input='touch'] .hud:only-child .top { top: var(--top); }
@@ -91,9 +94,11 @@ body[data-story='ward'] .hud .thumb { --round: 12px; }
   [data-input='touch'] .hud:only-child .pockets { gap: 4px 5px; font-size: 12px; }
   [data-input='touch'] .hud:only-child .pockets li { padding: 1px 8px 1px 17px; background-position: -3px 0; }
   [data-input='touch'] .hud:only-child .chat.folded:not(.open) .chat-log { max-height: 3.9em; }
+  /* Short of the lines in the middle. */
+  [data-input='touch'] .hud:only-child .chat.folded:not(.open) .chat-log p { max-width: 182px; }
   [data-input='touch'] .hud:only-child .toasts { gap: 4px; font-size: 13px; line-height: 1.25; }
   [data-input='touch'] .hud:only-child .toasts p:nth-last-child(n + 3) { display: none; }
-  [data-input='touch'] .hud:only-child .middle :is(.caption, .subtitle, .hint) { font-size: 14.5px; line-height: 1.25; }
+  [data-input='touch'] .hud:only-child .middle :is(.caption, .subtitle, .hint, .sounds p) { font-size: 14.5px; line-height: 1.25; }
   [data-input='touch'] .hud:only-child .prompt { font-size: 14.5px; }
 }
 

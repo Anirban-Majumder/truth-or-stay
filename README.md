@@ -28,7 +28,10 @@ saved to `data/rooms.json`, so a restart does not end them.
 ## Controls
 
 W A S D walk, mouse looks, Space jumps, hold C or Shift to crouch, E or click touches things. N opens the evidence board, T chats,
-Q points something out to the others, F switches the torch, M is the menu.
+Q points something out to the others, F switches the torch, M is the menu. All of these can be changed in the menu.
+
+With a controller: left stick walks, right stick looks, A uses, B crouches or goes back, RB jumps, X points something out, Y opens the board,
+pressing the right stick switches the torch, Start is the menu, Back is the chat. On the board X ties two cards and holding RT moves one.
 
 ## How it is built
 
