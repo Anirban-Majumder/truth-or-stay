@@ -19,6 +19,19 @@ export async function fillScreen(): Promise<void> {
   }
 }
 
+/** When the whole screen was last given up, and whether that was for another app. */
+let leftAt = -Infinity;
+let taken = false;
+document.addEventListener('fullscreenchange', () => {
+  if (document.fullscreenElement) taken = false;
+  else leftAt = performance.now();
+});
+document.addEventListener('visibilitychange', () => {
+  // The two come in either order. Whoever leaves the whole screen while looking at the game means to.
+  if (document.hidden) taken ||= !!document.fullscreenElement || performance.now() - leftAt < 2000;
+});
+addEventListener('pointerup', () => void (taken && !document.fullscreenElement && fillScreen()));
+
 /** An iPhone only gives the whole screen to pages started from the home screen. Said once. */
 export function homeScreenTip(): string | null {
   if (!handheld() || standalone() || document.fullscreenEnabled || localStorage.getItem('mr:tip')) return null;

@@ -1,4 +1,4 @@
-import type { StoryId } from '../../src/shared/protocol.ts';
+import type { ServerMessage, StoryId } from '../../src/shared/protocol.ts';
 import { STORIES } from '../../server/story/index.ts';
 import type { App } from '../../src/app.ts';
 import { SPOTS } from '../../tests/spots.ts';
@@ -103,7 +103,10 @@ async function lobby(table: Table): Promise<void> {
   check(table, !hunch.ok && !!hunch.hunch, `${at} opened without a reason`);
   await a.shot('hunch');
   await a.page.keyboard.press('Escape');
-  const before2 = (await a.hear('started')).endsAt;
+  // Not what the start said: the clock has waited for both rooms to be built since.
+  const clock = a.heard.findLast((m): m is Extract<ServerMessage, { t: 'clock' }> => m.t === 'clock');
+  check(table, !!clock && clock.endsAt > (await a.hear('started')).endsAt, 'the clock did not wait for the rooms');
+  const before2 = clock?.endsAt ?? 0;
   await a.page.waitForTimeout(3200 / table.speed);
   const refused = await a.unlock(at, at, typeof wrong === 'string' ? wrong : [...wrong]);
   check(table, !refused.ok && !refused.hunch, 'a wrong answer was taken');

@@ -25,6 +25,8 @@ Two to six friends (one works too) are shut in a place where something happened.
 - Guides (`nudge`) give a vague hint first, a plain one if asked again, and need 40 s between hints.
 - Clues, items, flags, insights and proven strings are shared by the team. Own notes, own strings and card places are private.
 - Nobody joins after the start. Anyone who drops out can return to the same seat with everything intact.
+- The clock waits, for at most a minute, until everybody's room is built, and it stands still while the server is away. Otherwise it never
+  stops, not even when nobody is there.
 
 ### Always give several things to do
 

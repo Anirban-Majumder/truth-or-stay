@@ -16,6 +16,7 @@ agree on changes to them before building, and keep the design file in step.
 | `bun run bake [circus\|ward]` | Renders a room's light into `public/models/baked`. Run it after changing a layout or a model |
 | `bun test` | Rules, both stories solved start to finish, reachability of every spot |
 | `bun run playtest [circus\|ward]` | Two real browsers play a room through |
+| `bun run touchtest [circus\|ward\|pad]` | A phone, or a controller, walks a room in a real browser |
 | `bun run golive` | Builds and puts the game live for players (see below) |
 | `bun run check` | Tests, type check, production build and a screenshot. Run it before every commit |
 
@@ -45,6 +46,9 @@ after every model change open its preview. Look for a black screen, washed-out l
   the light close to the lamp: tune the two together.
 - Visible beams and fog: follow the three.js example `webgpu_volume_lighting`. Offer a low graphics mode without it.
 - Browsers block sound and pointer lock until the player clicks.
+- Player settings live in `src/preferences.ts` and nowhere else: read `prefs`, follow `onPref`, write `setPref`. Keys go through `means()`.
+- Files under `public/{models,textures,sounds}` are loaded through `asset()` or three.js loaders, so that a build can give them a permanent
+  address (`scripts/assets.ts`).
 
 - The game must run on integrated graphics: light is baked, live lights come from a small fixed pool. Never add or remove a light
   at run time. Budgets are at the end of `docs/design.md`.

@@ -1,6 +1,7 @@
-import { duck, setTension, sfx, startAmbience, stopAmbience, unlockAudio } from './audio.ts';
+import { duck, rest, setTension, sfx, startAmbience, stopAmbience, unlockAudio } from './audio.ts';
 import { updated } from './build.ts';
 import { guardBack } from './back.ts';
+import { ServerClock } from './clock.ts';
 import type { Game } from './game.ts';
 import { Net } from './net.ts';
 import { fillScreen, homeScreenTip, stayAwake } from './phone.ts';
@@ -69,8 +70,7 @@ export class App {
   private net: Net;
   /** The latest of everything the server has said about the room we are in. */
   private room: Welcome | null = null;
-  /** Add this to a time on the server's clock to get performance.now(). */
-  private offset = 0;
+  private clock = new ServerClock();
   private round: { phase: Message<'patrol'>['phase']; since: number } = { phase: 'gone', since: 0 };
   private chat: Line[] = [];
   private lobby: Lobby | null = null;
@@ -150,6 +150,8 @@ export class App {
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) left = Date.now();
       else if (usingTouch()) this.net.wake(Date.now() - left > AWAY_MS);
+      // On a computer the bell should be heard from behind another window. A phone that goes on playing is a nuisance.
+      if (usingTouch()) rest(document.hidden);
       if (!document.hidden && !this.room) void this.checkVersion();
     });
     // Nothing is drawn in a hidden tab, so the walker stood still there while his round went on.
@@ -275,11 +277,7 @@ export class App {
 
   /** A moment on the server's clock, on this machine's. */
   private here(serverTime: number): number {
-    return serverTime + this.offset;
-  }
-
-  private hearClock(now: number): void {
-    this.offset = performance.now() - now;
+    return this.clock.here(serverTime);
   }
 
   private receive(message: ServerMessage): void {
@@ -295,14 +293,14 @@ export class App {
         game?.setPlayers(message.players, room.you.id);
         break;
       case 'started':
-        this.hearClock(message.now);
+        this.clock.hear(message.now);
         room.phase = 'playing';
         room.endsAt = message.endsAt;
         room.stance = message.stance;
         void this.enter();
         break;
       case 'clock':
-        this.hearClock(message.now);
+        this.clock.hear(message.now);
         room.endsAt = message.endsAt;
         hud?.setClock(this.here(message.endsAt));
         break;
@@ -360,7 +358,7 @@ export class App {
         sfx(message.ok ? 'reveal' : 'page');
         break;
       case 'patrol':
-        this.hearClock(message.now);
+        this.clock.hear(message.now);
         this.setRound(message.phase, this.here(message.since));
         break;
       case 'caught':
@@ -448,7 +446,8 @@ export class App {
     clearTimeout(this.lost);
     this.lost = 0;
     if (this.told) this.close(this.told);
-    this.hearClock(message.now);
+    this.clock.forget();
+    this.clock.hear(message.now);
     this.round = { phase: 'gone', since: 0 };
     this.invited = message.code;
     sessionStorage.setItem(seatKey(message.code), message.you.token);

@@ -118,6 +118,11 @@ export function unlockAudio(): void {
   void engine.context.resume();
 }
 
+/** Holds everything still while the phone shows something else, and goes on from there. */
+export function rest(on: boolean): void {
+  if (engine) void (on ? engine.context.suspend() : engine.context.resume());
+}
+
 // Playing
 
 type Place = { at?: Vec3; gain?: number };
