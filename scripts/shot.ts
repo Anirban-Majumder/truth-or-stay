@@ -37,14 +37,21 @@ try {
   const context = await browser.newContext({ viewport: { width, height }, ...(process.env.TOUCH && { hasTouch: true, isMobile: true, deviceScaleFactor: Number(process.env.SCALE ?? 2) }) });
   for (const { name, query } of views) {
     const page = await context.newPage();
-    page.on('pageerror', (e) => errors.push(`${name}: ${e.stack ?? e.message}`));
+    // A page that broke while loading will never be ready, so do not wait for it.
+    let broke = () => {};
+    const broken = new Promise<void>((done) => (broke = done));
+    page.on('pageerror', (e) => {
+      errors.push(`${name}: ${e.stack ?? e.message}`);
+      broke();
+    });
     page.on('console', (m) => {
       if (m.type() === 'error') errors.push(`${name}: ${m.text()}`);
     });
     await page.goto(`${server.resolvedUrls!.local[0]}?webgl&${query}`, { timeout: WAIT });
-    await page.waitForSelector('html[data-ready]', { state: 'attached', timeout: WAIT }).catch((e: Error) => {
+    const ready = page.waitForSelector('html[data-ready]', { state: 'attached', timeout: WAIT }).catch((e: Error) => {
       errors.push(`${name}: the page never drew a frame: ${e.message}`);
     });
+    await Promise.race([ready, broken]);
     await page.screenshot({ path: `shots/${name}.png`, timeout: WAIT });
     const cost = stats ? await page.evaluate(() => (window as { __stats?: Stats }).__stats) : undefined;
     console.log(`shots/${name}.png${cost ? `  ${cost.draws} draws, ${Math.round(cost.triangles / 1000)}k triangles` : ''}`);
