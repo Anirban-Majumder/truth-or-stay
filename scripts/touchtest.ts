@@ -437,7 +437,30 @@ const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM ?? '/usr/bin/chromium',
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--mute-audio'],
 });
+/** The opening covers the front page, so it has to go away: by itself, by a tap, and even when the browser draws nothing. */
+async function openings(url: string): Promise<void> {
+  for (const how of ['by itself', 'after a tap', 'without a picture'] as const) {
+    const context = await browser.newContext({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true, deviceScaleFactor: 1 });
+    if (how === 'without a picture') await context.addInitScript(() => void (window.requestAnimationFrame = () => 0));
+    const page = await context.newPage();
+    page.on('pageerror', (e) => errors.push(`opening ${how}: ${e.stack ?? e.message}`));
+    await page.goto(url);
+    const cover = page.locator('.opening');
+    await cover.waitFor({ timeout: 10_000 }).catch(() => {});
+    check(`the opening plays (${how})`, (await cover.count()) === 1);
+    if (how === 'after a tap') await page.touchscreen.tap(400, 200);
+    check(`the opening ends ${how}`, await cover.waitFor({ state: 'detached', timeout: how === 'after a tap' ? 3000 : 12_000 }).then(() => true, () => false));
+    await page.locator('#name').tap({ timeout: 3000 });
+    check(`the front page can be used (${how})`, await page.evaluate(() => document.activeElement?.id === 'name'));
+    await page.reload();
+    await page.locator('.rooms').waitFor();
+    check(`no second opening in a visit (${how})`, (await cover.count()) === 0);
+    await context.close();
+  }
+}
+
 try {
+  await openings(vite.resolvedUrls!.local[0]!);
   // One after the other, to go easy on memory.
   for (const room of rooms) {
     const began = performance.now();

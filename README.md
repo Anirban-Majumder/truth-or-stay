@@ -1,6 +1,6 @@
 <div align="center">
 
-# Truth or Stay
+<h1><img src="docs/media/title.webp" width="820" alt="Truth or Stay"></h1>
 
 **Prove what really happened, or never leave.**
 

@@ -3,6 +3,7 @@ import { Chat, type Line } from './chat.ts';
 import { credits } from './credits.ts';
 import { copy, dot, drawing, h } from './dom.ts';
 import { howto } from './howto.ts';
+import { logo, opening } from './opening.ts';
 import { past, tell } from './record.ts';
 import { settings } from './settings.ts';
 import { sheet } from './sheet.ts';
@@ -88,14 +89,18 @@ export function menu(options: {
     h('button', { type: 'button', 'aria-label': `Open this room: ${ROOMS.ward.title}`, onclick: open('ward') }, 'Open this room'),
   );
 
-  return h(
+  // Who reaches for the ward puts the lights out.
+  const sign = logo();
+  chart.addEventListener('pointerenter', (e) => e.pointerType === 'mouse' && sign.fail(true));
+  chart.addEventListener('pointerleave', () => sign.fail(false));
+  const front = h(
     'main',
     { className: `screen front${invited ? ' invited' : ''}` },
     turnNote(),
     h(
       'header',
       {},
-      h('div', {}, h('h1', {}, h('span', {}, 'Truth or'), ' ', h('span', {}, 'Stay')), h('p', { className: 'lede' }, 'Search a locked room with your friends and prove what really happened there. Or stay.')),
+      h('div', { className: 'brand' }, sign.root, h('p', { className: 'lede' }, 'Search a locked room with your friends and prove what really happened there. Or stay.')),
       h(
         'nav',
         { className: 'more', 'aria-label': 'About the game' },
@@ -130,6 +135,8 @@ export function menu(options: {
       ),
     h('div', { className: 'rooms' }, poster, chart),
   );
+  if (!options.error) opening(front, sign);
+  return front;
 }
 
 export type Lobby = { root: HTMLElement; chat: Chat; setPlayers(players: PlayerInfo[]): void; setOffline(offline: boolean): void };

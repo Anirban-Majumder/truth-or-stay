@@ -1,0 +1,38 @@
+/* The sign with the name of the game, and the opening in which it is built: see ui/opening.ts. */
+
+.front h1.sign { position: relative; line-height: 0; }
+.sign canvas { display: block; height: clamp(7.4rem, 19.5vh, 12rem); aspect-ratio: 1212 / 548; margin: -0.4rem 0 -0.3rem -0.7rem; }
+.sign:not(.plain) span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.sign.plain { line-height: 1.05; }
+.sign.plain canvas { display: none; }
+.front .brand { display: flex; align-items: center; gap: 0.4rem 1.4rem; min-width: 0; }
+.front .brand .lede { margin: 0; max-width: 19rem; }
+
+.opening { position: fixed; inset: 0; z-index: 60; overflow: hidden; cursor: pointer; touch-action: none; }
+.opening canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.opening p { position: absolute; inset-inline: 1rem; text-align: center; opacity: 0; transition: opacity 0.35s; }
+.opening .oath { bottom: max(11%, 2.9rem); color: #f4ecd9; font-size: clamp(1.15rem, 2.6vw, 2.1rem); text-shadow: 0 2px 10px #000; }
+.opening .oath.show { opacity: 1; }
+.opening .skip-it { bottom: calc(3% + var(--bottom, 0px)); font-size: 0.95rem; color: #efe8da; animation: skip-it 0.5s 0.9s forwards; }
+.opening.flying p { opacity: 0; animation: none; }
+@media (orientation: portrait) { .opening .oath { bottom: 32%; } }
+@keyframes skip-it { to { opacity: 0.6; } }
+
+/* What is on the front page comes in once the sign has left the middle. Its own sign waits for the one that flies. */
+.front :is(.lede, .more, .join, .rooms, .turn-note) { transition: opacity 0.55s, translate 0.55s cubic-bezier(0.2, 0.8, 0.3, 1); }
+.front[data-opening] .sign { visibility: hidden; }
+.front[data-opening='dark'] :is(.lede, .more, .join, .rooms, .turn-note) { opacity: 0; translate: 0 1.6rem; }
+
+[data-input='touch'] {
+  @media (max-height: 560px) and (min-width: 641px) {
+    .sign canvas { height: 4.3rem; margin: -0.3rem 0 -0.3rem -0.4rem; }
+  }
+  @media (max-height: 400px) and (min-width: 641px) {
+    .sign canvas { height: 3.9rem; }
+  }
+  @media (max-width: 640px) {
+    .front .brand { flex-direction: column; align-items: flex-start; }
+    .front .brand .lede { max-width: none; }
+    .sign canvas { width: min(100%, 17rem); height: auto; }
+  }
+}

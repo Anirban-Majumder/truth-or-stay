@@ -30,6 +30,7 @@ after every model change open its preview. Look for a black screen, washed-out l
 
 - Rooms: `bun run shot name "view=circus&at=x,y,z&look=yaw,pitch&flags=open:ring&crouch"` (yaw 0 is north, positive turns left;
   add `&stats` for draw calls). Interface: `bun run shot name "gallery=board-full&story=ward"`, names in `src/ui/gallery.ts`.
+- The opening of the front page (`src/ui/opening.ts`) does not play with `?webgl`, so `shot` and the robots skip it. Add `&opening` to see it.
 - `shot` waits for `data-ready` on `<html>`. Keep setting it after the first real frame.
 - Add query parameters for the views you need to check (a room, a camera position) and pass them to `shot`.
 - Drawing on the CPU is slow, so do not test movement in real time. Step the simulation at a fixed 1/60 s and

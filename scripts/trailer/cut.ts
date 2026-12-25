@@ -164,11 +164,17 @@ function sound(out: string): void {
   run([...inputs, '-filter_complex', graph.join(';'), '-map', '[mix]', out]);
 }
 
+/** The sign as the heading of the README. It begins with everything lit, because the first picture is all that some people see. */
+export function heading(dir: string): void {
+  const lit = CUES.small + 0.4;
+  run(['-i', `${dir}/title.mp4`, '-filter_complex', `[0]split[a][b];[a]trim=${lit}:${CUES.slam + 0.25},setpts=PTS-STARTPTS[late];[b]trim=0.1:${lit},setpts=PTS-STARTPTS[early];[late][early]concat=n=2,scale=out_range=tv,fps=12,scale=820:-1:flags=lanczos`, '-an', '-c:v', 'libwebp_anim', '-quality', '66', '-compression_level', '6', '-loop', '0', `${OUT}/title.webp`]);
+}
+
 /** A short silent loop for the README, because GitHub does not play videos that are files of the repository: a little of every shot worth seeing. */
 export function loop(dir: string): void {
   // The parts differ in small print about their colours. Without the first option the filters start over at each, and lose pictures.
   const at = times();
-  const bits = ([['ring', 1.2, 1.6], ['friends', 1, 1.5], ['board', 1.1, 1.6], ['corridor', 1, 1.2], ['agnes', 1.2, 1.5], ['round', 2.4, 2], ['harrow', 0.1, 1.05], ['title', 0.2, 4.8]] as const).map(([name, from, seconds]) => `between(t,${at[name]! + from},${at[name]! + from + seconds})`);
+  const bits = ([['ring', 1.2, 1.6], ['friends', 1, 1.5], ['board', 1.1, 1.6], ['corridor', 1, 1.2], ['agnes', 1.2, 1.5], ['round', 2.4, 2], ['harrow', 0.1, 1.05]] as const).map(([name, from, seconds]) => `between(t,${at[name]! + from},${at[name]! + from + seconds})`);
   run(['-reinit_filter', '0', '-i', `${dir}/film.mkv`, '-vf', `select='${bits.join('+')}',setpts=N/${FPS}/TB,fps=12,scale=720:-1:flags=lanczos`, '-an', '-c:v', 'libwebp_anim', '-quality', '58', '-compression_level', '6', '-loop', '0', `${OUT}/trailer.webp`]);
 }
 
@@ -181,6 +187,7 @@ export async function assemble(dir: string): Promise<void> {
   // Below 10 MB, the most that GitHub takes for a video dropped into its editor.
   run(['-i', `${dir}/film.mkv`, '-i', `${dir}/film.wav`, '-c:v', 'libx264', '-threads', '2', '-vf', 'hqdn3d=1.5:1.5:4:4', '-preset', 'medium', '-crf', '26', '-maxrate', '1550k', '-bufsize', '3100k', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-af', 'loudnorm=I=-16:TP=-1.5:LRA=14', '-movflags', '+faststart', `${OUT}/trailer.mp4`]);
   loop(dir);
+  heading(dir);
   for (const [name, shot, second] of [['the-last-act', 'ring', 1], ['ward-nine', 'agnes', 1.6]] as const) run(['-ss', String(second), '-i', `${dir}/${shot}.mp4`, '-frames:v', '1', '-vf', 'scale=960:-1:flags=lanczos', '-quality', '82', `${OUT}/${name}.webp`]);
   for (const file of readdirSync(OUT)) console.log(`${OUT}/${file}  ${(statSync(`${OUT}/${file}`).size / 1e6).toFixed(2)} MB`);
   console.log(`${times().end!.toFixed(1)} seconds`);
