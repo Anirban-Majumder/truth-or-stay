@@ -23,6 +23,9 @@ bun run deploy     # prints the address
   anything by itself. The paid plan starts at $5 a month.
 - **Updates.** `bun run deploy` again. Rooms with people in them get the new version within five minutes: everybody drops out for about two seconds and comes back
   to their seat, and the clock gives that time back.
+- **On every push.** `.github/workflows/check.yml` tests and then deploys what is pushed to `main`. For your own copy, change the repository name and the address
+  in it, and add two secrets to a GitHub environment called `production`: `CLOUDFLARE_ACCOUNT_ID`, and `CLOUDFLARE_API_TOKEN` with the single permission
+  *Workers Scripts: Edit*.
 - **Abuse.** The limit is six new rooms a minute for one address, but Cloudflare counts roughly and a little late: in our test a quick burst got to
   about ninety before it was stopped.
 - **Try it first.** `bun run cloud` runs the same thing on your machine, on port 8787. `bun run cloudtest` checks it.

@@ -18,7 +18,8 @@ agree on changes to them before building, and keep the design file in step.
 | `bun run playtest [circus\|ward]` | Two real browsers play a room through |
 | `bun run touchtest [circus\|ward\|pad]` | A phone, or a controller, walks a room in a real browser |
 | `bun run trailer` | Films the trailer in the real game and cuts it into `docs/media` (see `scripts/trailer/shots.ts`) |
-| `bun run deploy` | Builds, and puts the game live on Cloudflare: the address in the README. Players in a game are cut off for a moment at most |
+| `git push` to `main` | Goes live by itself once GitHub's checks pass (`.github/workflows/check.yml`), unless only docs changed |
+| `bun run deploy` | The same by hand: builds, and puts the game live on Cloudflare. Players in a game drop out for two seconds |
 | `bun run cloud` | The Cloudflare version on this machine, on port 8787 |
 | `bun run cloudtest [address]` | Checks seats, saving and files of the Cloudflare version, here (after `bunx cf build --mode cloudflare`) or live |
 | `bun run golive` | Builds, and swaps the copy that a systemd user service called `mysteryrooms` serves |
