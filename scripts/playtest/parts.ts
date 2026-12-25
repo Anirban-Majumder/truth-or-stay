@@ -10,6 +10,8 @@ declare const app: App;
 
 type Table = Setup & { seats: string[]; time(label: string): void };
 export type Part = {
+  /** Only runs with --server. */
+  remote?: boolean;
   rooms?: StoryId[];
   speed: number;
   /** The save it starts from: the number of steps of the solution already done, and the seconds that have passed since. */
@@ -313,6 +315,17 @@ export const PARTS: Record<string, Part> = {
   finish: { speed: 3, from: (room) => ({ steps: last(room) }), play: finish },
   reconnect: { speed: 3, from: (room) => ({ steps: upTo(room, room === 'circus' ? 'pigeonholes' : 'wardrobe-top') }), play: reconnect },
   sweep: { speed: 8, from: (room) => ({ steps: last(room) }), play: sweep },
+  /** For a server that takes no saved rooms: everything up to the last screen, with everybody gone for a moment in the middle. */
+  evening: {
+    remote: true,
+    speed: 3,
+    from: () => ({ steps: 0 }),
+    play: async (table) => {
+      await solve(table);
+      await Promise.all(table.browser.contexts().map((context) => context.close()));
+      await finish(table);
+    },
+  },
   // Slower than the rest, so that both are seated well before the first bell.
   patrol: { rooms: ['ward'], speed: 2, from: (room) => ({ steps: upTo(room, 'morgue-7') }), play: patrol },
 };

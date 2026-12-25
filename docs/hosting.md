@@ -21,9 +21,10 @@ bun run deploy     # prints the address
 - **What the free plan holds.** By our estimate about eleven full games a day with four players who never stand still, and more in practice. The limit is
   100,000 requests a day, where twenty messages count as one. When it is used up, rooms stop answering until midnight UTC. It never costs
   anything by itself. The paid plan starts at $5 a month.
-- **Updates.** `bun run deploy` again. Rooms with people in them get the new version within five minutes: everybody drops out for a moment and comes back
+- **Updates.** `bun run deploy` again. Rooms with people in them get the new version within five minutes: everybody drops out for about two seconds and comes back
   to their seat, and the clock gives that time back.
-- **Abuse.** One address can open about six rooms a minute. Cloudflare counts this roughly, so a short burst gets through.
+- **Abuse.** The limit is six new rooms a minute for one address, but Cloudflare counts roughly and a little late: in our test a quick burst got to
+  about ninety before it was stopped.
 - **Try it first.** `bun run cloud` runs the same thing on your machine, on port 8787. `bun run cloudtest` checks it.
 
 ## On your own machine

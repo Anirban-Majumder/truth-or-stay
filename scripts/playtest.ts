@@ -19,7 +19,7 @@ import { PARTS, type Part } from './playtest/parts.ts';
  * of the server and of the pages runs: every limit in the game counts in seconds of that clock. 1 is a real evening.
  *
  * With --server the rooms are on a server that is live, whose clock cannot be hurried and which takes no saved rooms:
- * only the parts that start at the beginning can run there (lobby, solve).
+ * only the parts that start at the beginning can run there (lobby, solve, evening).
  *
  * Saves shots/play-<room>-<part>-NN.png. Fails on any page or server error, and on anything that does not work as in the solution.
  */
@@ -39,7 +39,7 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
 
 if (wanted && rooms.length === 1) process.exitCode = (await one(rooms[0]!, wanted, PARTS[wanted]!)) ? 0 : 1;
 else {
-  const jobs = rooms.flatMap((room) => Object.keys(PARTS).filter((p) => (!wanted || p === wanted) && (PARTS[p]!.rooms ?? [room]).includes(room)).map((part) => ({ room, part })));
+  const jobs = rooms.flatMap((room) => Object.keys(PARTS).filter((p) => (wanted ? p === wanted : !PARTS[p]!.remote) && (PARTS[p]!.rooms ?? [room]).includes(room)).map((part) => ({ room, part })));
   for (const job of jobs) {
     const child = spawn(process.execPath, [import.meta.filename, job.room, '--part', job.part, ...['--speed', '--server'].flatMap((name) => (option(name) ? [name, option(name)!] : []))], { stdio: 'inherit' });
     children.add(child);
