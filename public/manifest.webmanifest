@@ -1,7 +1,7 @@
 {
-  "name": "Mystery Rooms",
-  "short_name": "Mystery Rooms",
-  "description": "Search a locked room with your friends, and leave before the clock runs out.",
+  "name": "Truth or Stay",
+  "short_name": "Truth or Stay",
+  "description": "Search a locked room with your friends and prove what really happened there, or never leave.",
   "id": "/",
   "lang": "en",
   "categories": ["games", "entertainment"],

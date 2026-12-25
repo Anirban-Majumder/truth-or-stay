@@ -95,7 +95,7 @@ export function menu(options: {
     h(
       'header',
       {},
-      h('div', {}, h('h1', {}, h('span', {}, 'Mystery'), ' ', h('span', {}, 'Rooms')), h('p', { className: 'lede' }, 'Search a locked room with your friends, work out what happened there, and leave before the clock runs out.')),
+      h('div', {}, h('h1', {}, h('span', {}, 'Truth or'), ' ', h('span', {}, 'Stay')), h('p', { className: 'lede' }, 'Search a locked room with your friends and prove what really happened there. Or stay.')),
       h(
         'nav',
         { className: 'more', 'aria-label': 'About the game' },

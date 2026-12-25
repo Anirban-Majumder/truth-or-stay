@@ -57,7 +57,7 @@ export function ending(end: Ending, outcome: Outcome, actions: { play(story: Sto
   ];
   // Counts only: friends who have not played yet may read this.
   const result = [
-    `Mystery Rooms: ${title}`,
+    `Truth or Stay: ${title}`,
     end.won ? `Escaped in ${minutes(seconds)}${left === undefined ? '' : `, with ${minutes(left)} left`}.` : 'The clock ran out.',
     `${clues} of ${of} clues, ${plural(insights, 'string')} that held, ${wrong ? plural(wrong, 'wrong answer') : 'no wrong answers'}.`,
   ].join('\n');

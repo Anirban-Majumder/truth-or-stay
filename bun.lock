@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "mysteryrooms",
+      "name": "truth-or-stay",
       "dependencies": {
         "@dimforge/rapier3d-compat": "^0.21.0",
         "@fontsource/alegreya-sans": "^5.3.1",

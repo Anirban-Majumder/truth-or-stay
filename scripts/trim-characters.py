@@ -1,6 +1,6 @@
 """Builds the people and the dog of public/models/characters from the downloaded originals.
 
-    python3 scripts/trim-characters.py /mnt/data0/mysteryrooms-assets [name...]
+    python3 scripts/trim-characters.py <folder of raw assets> [name...]
 
 Every person is put together from parts of Quaternius' modular men and women, which all share one skeleton. The result
 is in metres, y up, facing +z, arms out to the sides, feet at 0. The fingers are baked into the hands (22 bones instead

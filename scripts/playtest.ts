@@ -70,7 +70,7 @@ async function one(room: StoryId, name: string, part: Part): Promise<boolean> {
     logLevel: 'silent',
   });
   await vite.listen();
-  // Drawing runs on the CPU (SwiftShader), because ani-box has no GPU.
+  // Drawing runs on the CPU (SwiftShader), so it works without a GPU.
   const browser = await chromium.launch({
     executablePath: process.env.CHROMIUM ?? '/usr/bin/chromium',
     args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--mute-audio'],

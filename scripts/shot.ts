@@ -26,7 +26,7 @@ const height = Number(process.env.HEIGHT ?? 540);
 
 const server = await createServer({ server: { port: 0, strictPort: false, hmr: false }, logLevel: 'silent' });
 await server.listen();
-// Drawing runs on the CPU (SwiftShader), because ani-box has no GPU.
+// Drawing runs on the CPU (SwiftShader), so it works without a GPU.
 const browser = await chromium.launch({
   executablePath: process.env.CHROMIUM ?? '/usr/bin/chromium',
   args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--mute-audio'],

@@ -32,7 +32,7 @@ export const plural = (n: number, one: string, many = `${one}s`): string => `${n
 
 export function copy(text: string, button: HTMLButtonElement, what: 'url' | 'text' = 'url'): void {
   // A phone passes a link on to a chat, not to a clipboard.
-  if (usingTouch() && navigator.share) return void navigator.share({ title: 'Mystery Rooms', [what]: text }).catch(() => {});
+  if (usingTouch() && navigator.share) return void navigator.share({ title: 'Truth or Stay', [what]: text }).catch(() => {});
   const said = button.textContent;
   const byHand = () => void prompt(what === 'url' ? 'Copy this link' : 'Copy this text', text);
   // Without HTTPS there is no clipboard, so show the text to copy by hand.

@@ -1,0 +1,31 @@
+name: Something is broken
+description: The game does something wrong, or does not run
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: And what did you expect? If it gives away part of a puzzle, start the title with "Spoiler".
+    validations:
+      required: true
+  - type: dropdown
+    id: room
+    attributes:
+      label: Where?
+      options: [The Last Act, Ward Nine, Front page or lobby, Running the server, Somewhere else]
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we see it too?
+      placeholder: |
+        1. Two players open The Last Act
+        2. ...
+  - type: input
+    id: device
+    attributes:
+      label: Device and browser
+      description: Settings, Picture, "Show performance" shows the graphics in use. A picture of it helps.
+      placeholder: Pixel 9, Chrome 148, medium graphics, WebGPU

@@ -3,13 +3,13 @@ import { mkdirSync, statSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 /**
- * Makes public/sounds from the recordings in /mnt/data0/mysteryrooms-assets/sounds: cuts, pitches, mixes, evens out, encodes.
+ * Makes public/sounds from the recordings in $RAW_ASSETS/sounds: cuts, pitches, mixes, evens out, encodes.
  *
  *   bun scripts/sounds.ts [name...]    e.g. bun scripts/sounds.ts step-wood waltz
  *
  * ASSETS.md says where each recording comes from. The gains in the game are in src/sound/bank.ts.
  */
-const RAW = '/mnt/data0/mysteryrooms-assets/sounds';
+const RAW = `${process.env.RAW_ASSETS ?? '/mnt/data0/mysteryrooms-assets'}/sounds`;
 const OUT = 'public/sounds';
 const RATE = 44100;
 

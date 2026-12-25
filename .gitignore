@@ -5,3 +5,4 @@ __pycache__/
 *.blend1
 .env*
 data/
+CLAUDE.local.md

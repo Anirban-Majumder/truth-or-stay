@@ -1,8 +1,36 @@
 import { Game } from './game.ts';
 import { initPhysics } from './physics.ts';
+import { PLAYER } from './shared/constants.ts';
 import { LAYOUTS } from './shared/layouts/index.ts';
 import type { Layout, Look, NpcSpot, Vec3 } from './shared/layout.ts';
 import { everybodyLoaded } from './world/characters.ts';
+
+/** One picture of the film: where the camera is and looks (degrees), how wide it sees, and where the other players stand. */
+export type Take = { at: Vec3; yaw: number; pitch: number; fov: number; others?: number[][] };
+export type Film = { frame(take: Take): Promise<string> };
+
+/**
+ * Draws one picture at a time, each a thirtieth of a second after the last however long it took to draw. That is how a
+ * machine without a graphics chip makes a smooth film.
+ */
+function film(game: Game): void {
+  let now = performance.now();
+  performance.now = () => now;
+  const frame = async ({ at, yaw, pitch, fov, others }: Take): Promise<string> => {
+    now += 1000 / 30;
+    // three.js moves its own clock on once per browser frame.
+    await new Promise(requestAnimationFrame);
+    if (others) game.snapshot(others.map(([x = 0, y = 0, z = 0, turn = 0, low = 0], i) => [`p${i}`, x, y, z, (turn * Math.PI) / 180, low]));
+    game.camera.fov = fov;
+    game.camera.updateProjectionMatrix();
+    game.debug.teleport([at[0], at[1] - PLAYER.eye, at[2]]);
+    game.debug.look(yaw, pitch);
+    game.debug.draw();
+    return game.canvas.toDataURL('image/jpeg', 0.96);
+  };
+  (window as unknown as { film: Film }).film = { frame };
+  document.documentElement.dataset.ready = '';
+}
 
 /**
  * ?view=circus|ward&at=x,y,z&look=yaw,pitch&flags=a,b&crouch=1
@@ -12,7 +40,7 @@ import { everybodyLoaded } from './world/characters.ts';
  * `castat=x,y,z`, turned by `castrot`); `others=x,y,z,yaw,crouch;...` adds players; `patrol=ms` puts the walker that far
  * into his round; `fx=name` plays an effect; `ping=x,y,z` sets a mark; `wait=seconds` lets the room run on first;
  * `after=a,b` raises flags after the start, to see things open; `quality=low|medium|high`; `still` draws once and stops;
- * `cold` skips preparing the shaders, which is quicker for a single picture.
+ * `cold` skips preparing the shaders, which is quicker for a single picture; `film` hands the camera to scripts/trailer.ts.
  */
 export async function preview(stage: HTMLElement, ui: HTMLElement, params: URLSearchParams): Promise<void> {
   const id = params.get('view') === 'ward' ? 'ward' : 'circus';
@@ -59,6 +87,7 @@ export async function preview(stage: HTMLElement, ui: HTMLElement, params: URLSe
   ui.replaceChildren();
   (window as unknown as { game: Game }).game = game;
   delete document.documentElement.dataset.ready;
+  if (params.has('film')) return film(game);
   if (!params.has('still')) return game.start();
   // One good frame and no more: quick to take a picture of. three.js draws the scene only once per browser frame.
   for (let i = 0; i < (others ? 4 : 2); i++) {

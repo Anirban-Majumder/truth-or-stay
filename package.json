@@ -1,7 +1,14 @@
 {
-  "name": "mysteryrooms",
+  "name": "truth-or-stay",
   "private": true,
   "version": "0.1.0",
+  "description": "A co-op 3D mystery for the browser: prove what really happened, or never leave.",
+  "license": "MIT",
+  "author": "Anirban Majumder",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Anirban-Majumder/truth-or-stay.git"
+  },
   "type": "module",
   "scripts": {
     "dev": "bun run --parallel dev:web dev:server",
@@ -17,6 +24,7 @@
     "bake": "bun scripts/bake.ts",
     "shot": "node scripts/shot.ts",
     "golive": "scripts/golive.sh",
+    "trailer": "node scripts/trailer.ts",
     "check": "bun test && bun run build && bun run shot"
   },
   "dependencies": {

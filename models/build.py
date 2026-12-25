@@ -280,7 +280,7 @@ def render_preview(objects, path):
         scene.collection.objects.link(item)
     scene.camera = camera
     scene.world = world
-    scene.render.engine = "CYCLES"  # EEVEE needs a GPU, which ani-box does not have
+    scene.render.engine = "CYCLES"  # EEVEE needs a GPU, which not every machine has
     scene.cycles.device = "CPU"
     scene.cycles.samples = 24
     scene.render.resolution_x, scene.render.resolution_y = 640, 480

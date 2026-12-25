@@ -30,7 +30,7 @@ function serve(saveTo?: string) {
 }
 
 function temporary(): string {
-  const dir = mkdtempSync(join(tmpdir(), 'mysteryrooms-'));
+  const dir = mkdtempSync(join(tmpdir(), 'truth-or-stay-'));
   cleanups.push(() => rmSync(dir, { recursive: true, force: true }));
   return dir;
 }

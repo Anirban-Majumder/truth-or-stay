@@ -11,7 +11,7 @@ const WORTH_IT = new Set(['.js', '.css', '.html', '.json', '.svg', '.glb', '.was
 /** The rooms are kept gzipped in the repository. Unpacked, they can be sent in a better compression. */
 const PACKED = /\.glbz$/;
 /** Compressing at full strength takes 20 seconds, and most files are the same as in the last build. */
-const CACHE = 'node_modules/.cache/mysteryrooms-br';
+const CACHE = 'node_modules/.cache/truth-or-stay-br';
 
 async function compressed(plain: Buffer): Promise<Buffer> {
   const kept = join(CACHE, createHash('sha256').update(plain).digest('hex'));
@@ -44,7 +44,7 @@ export function assets(): Plugin {
   let out = 'dist';
   let from = 'public';
   return {
-    name: 'mysteryrooms-assets',
+    name: 'truth-or-stay-assets',
     apply: 'build',
     config(config) {
       from = config.publicDir || 'public';
