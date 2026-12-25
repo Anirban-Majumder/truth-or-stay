@@ -9,9 +9,9 @@ A co-op 3D mystery for one to six friends, in the browser. Nothing to install, n
 [![Check](https://github.com/Anirban-Majumder/truth-or-stay/actions/workflows/check.yml/badge.svg)](https://github.com/Anirban-Majumder/truth-or-stay/actions/workflows/check.yml)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-e8a317)](LICENSE)
 
-<a href="docs/media/trailer.mp4"><img src="docs/media/trailer.webp" width="820" alt="The trailer: a circus ring under spotlights, a clown, three players, an evidence board, and then a dark ward with a ghost walking towards the camera"></a>
+<a href="docs/media/trailer.mp4?raw=true"><img src="docs/media/trailer.webp" width="820" alt="The trailer: a circus ring under spotlights, a clown, three players, an evidence board, and then a dark ward with a ghost walking towards the camera"></a>
 
-[Watch the whole trailer, with sound](docs/media/trailer.mp4)
+[Download the trailer with sound](docs/media/trailer.mp4?raw=true) (55 seconds, 9 MB)
 
 </div>
 

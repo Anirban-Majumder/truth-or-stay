@@ -152,9 +152,9 @@ export async function assemble(dir: string): Promise<void> {
   mkdirSync(OUT, { recursive: true });
   picture(dir, `${dir}/film.mkv`);
   sound(`${dir}/film.wav`);
-  // GitHub plays a video on its page up to 10 MB.
+  // Below 10 MB, the most that GitHub takes for a video dropped into its editor.
   run(['-i', `${dir}/film.mkv`, '-i', `${dir}/film.wav`, '-c:v', 'libx264', '-threads', '2', '-vf', 'hqdn3d=1.5:1.5:4:4', '-preset', 'medium', '-crf', '26', '-maxrate', '1700k', '-bufsize', '3400k', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-af', 'loudnorm=I=-16:TP=-1.5:LRA=14', '-movflags', '+faststart', `${OUT}/trailer.mp4`]);
-  // A short silent loop for the README: a little of every shot worth seeing.
+  // A short silent loop for the README, because GitHub does not play videos that are files of the repository: a little of every shot worth seeing.
   const at = times();
   const bits = ([['ring', 1.2, 1.6], ['friends', 1, 1.5], ['board', 1.1, 1.6], ['corridor', 1, 1.2], ['agnes', 1.2, 1.5], ['round', 2.4, 2], ['harrow', 0.1, 1.05], ['title', 1, 1.8]] as const).map(([name, from, seconds]) => `between(t,${at[name]! + from},${at[name]! + from + seconds})`);
   run(['-i', `${dir}/film.mkv`, '-vf', `select='${bits.join('+')}',setpts=N/${FPS}/TB,fps=12,scale=720:-1:flags=lanczos`, '-an', '-c:v', 'libwebp_anim', '-quality', '58', '-compression_level', '6', '-loop', '0', `${OUT}/trailer.webp`]);
