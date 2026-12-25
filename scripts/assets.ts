@@ -5,6 +5,7 @@ import { extname, join, relative } from 'node:path';
 import { promisify } from 'node:util';
 import { brotliCompress, constants, gunzipSync } from 'node:zlib';
 import type { Plugin } from 'vite';
+import { SAFE } from '../server/house.ts';
 
 const squeeze = promisify(brotliCompress);
 const WORTH_IT = new Set(['.js', '.css', '.html', '.json', '.svg', '.glb', '.wasm', '.txt', '.webmanifest']);
@@ -41,11 +42,11 @@ function* files(dir: string): Generator<string> {
  * - everything that shrinks is stored as Brotli too, and `server/app.ts` hands that out.
  */
 export function assets(): Plugin {
-  let out = 'dist';
   let from = 'public';
   return {
     name: 'truth-or-stay-assets',
     apply: 'build',
+    applyToEnvironment: ({ name }) => name === 'client',
     config(config) {
       from = config.publicDir || 'public';
       const known: Record<string, string> = {};
@@ -56,9 +57,6 @@ export function assets(): Plugin {
       }
       return { define: { __ASSETS__: JSON.stringify(known) } };
     },
-    configResolved(config) {
-      out = config.build.outDir;
-    },
     transform(code, id) {
       if (!/rapier3d-compat\/dist\/rapier\.mjs/.test(id)) return null;
       const lean = code.replace(/module_or_path:\w+\.toByteArray\("[A-Za-z0-9+/=]{100000,}"\)\.buffer/, 'module_or_path:fetch(wasmAddress)');
@@ -66,6 +64,7 @@ export function assets(): Plugin {
       return { code: `import wasmAddress from './rapier_wasm3d_bg.wasm?url';\n${lean}`, map: null };
     },
     async closeBundle() {
+      const out = this.environment.config.build.outDir;
       for (const path of [...files(out)].filter((p) => PACKED.test(p))) {
         await writeFile(path.replace(PACKED, '.glb'), gunzipSync(await readFile(path)));
         await rm(path);
@@ -83,6 +82,32 @@ export function assets(): Plugin {
           }
         }),
       );
+    },
+  };
+}
+
+/** Cloudflare compresses scripts and pages by itself, but not models. Those go up compressed, and cloud/worker.ts hands them out. */
+export function forCloudflare(): Plugin {
+  const forever = '  Cache-Control: public, max-age=31536000, immutable';
+  return {
+    name: 'truth-or-stay-cloudflare',
+    apply: 'build',
+    applyToEnvironment: ({ name }) => name === 'client',
+    generateBundle() {
+      const safe = Object.entries(SAFE).map(([name, value]) => `  ${name}: ${value}`);
+      // The game asks for all of these by an address that changes with their content.
+      const lasting = ['assets', 'models', 'textures', 'sounds'].flatMap((folder) => [`/${folder}/*`, forever]);
+      this.emitFile({ type: 'asset', fileName: '_headers', source: ['/*', ...safe, ...lasting, ''].join('\n') });
+    },
+    closeBundle: {
+      // After assets() has written the compressed files.
+      order: 'post',
+      sequential: true,
+      async handler() {
+        for (const path of [...files(this.environment.config.build.outDir)].filter((p) => p.endsWith('.br'))) {
+          await rm(path.endsWith('.glb.br') ? path.slice(0, -3) : path);
+        }
+      },
     },
   };
 }

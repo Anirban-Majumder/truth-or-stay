@@ -1,5 +1,33 @@
 # Run your own server
 
+There are two ways: on Cloudflare, which needs no machine of yours and is free for a small circle of friends, or as one process on any
+computer that stays on.
+
+## On Cloudflare
+
+You need a free [Cloudflare account](https://dash.cloudflare.com/sign-up), [Bun](https://bun.sh) 1.4 and [Node.js](https://nodejs.org) 24 or newer.
+
+```sh
+git clone https://github.com/Anirban-Majumder/truth-or-stay.git
+cd truth-or-stay
+bun install
+bunx cf auth login
+bun run deploy     # prints the address
+```
+
+`cloudflare.config.ts` holds the name, which is also the first part of the address. Files are served by Cloudflare's network, and every room is a
+[Durable Object](https://developers.cloudflare.com/durable-objects/): a small server of its own, started near whoever opens the room.
+
+- **What the free plan holds.** By our estimate about eleven full games a day with four players who never stand still, and more in practice. The limit is
+  100,000 requests a day, where twenty messages count as one. When it is used up, rooms stop answering until midnight UTC. It never costs
+  anything by itself. The paid plan starts at $5 a month.
+- **Updates.** `bun run deploy` again. Rooms with people in them get the new version within five minutes: everybody drops out for a moment and comes back
+  to their seat, and the clock gives that time back.
+- **Abuse.** One address can open about six rooms a minute. Cloudflare counts this roughly, so a short burst gets through.
+- **Try it first.** `bun run cloud` runs the same thing on your machine, on port 8787. `bun run cloudtest` checks it.
+
+## On your own machine
+
 One Bun process serves the game and runs the rooms. It needs no database and little memory: well under 100 MB on ours.
 
 ```sh
@@ -15,7 +43,7 @@ bun run start      # http://127.0.0.1:5173
 | `PORT` | 5180, and 5173 with `bun run start` | To choose one: `PORT=8080 bun server/index.ts` |
 | `HOST` | `127.0.0.1` | Only this machine can reach it. Leave it so, and put a proxy in front |
 
-## On the internet
+### On the internet
 
 Put a proxy with HTTPS and WebSocket support in front. With [Caddy](https://caddyserver.com) that is the whole configuration:
 
@@ -28,7 +56,7 @@ play.example.com {
 The proxy must set `X-Forwarded-For`, as Caddy does by itself. The server uses the last address in it to limit how many rooms one visitor may
 open and how many codes they may try. Without that header there is no limit.
 
-## Good to know
+### Good to know
 
 - Games in progress are saved to `data/rooms.json` every few seconds and when the server stops. A restart does not end them: players come back to their seats, and the
   clock stands still while the server is away.

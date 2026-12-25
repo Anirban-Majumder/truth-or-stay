@@ -18,6 +18,9 @@ agree on changes to them before building, and keep the design file in step.
 | `bun run playtest [circus\|ward]` | Two real browsers play a room through |
 | `bun run touchtest [circus\|ward\|pad]` | A phone, or a controller, walks a room in a real browser |
 | `bun run trailer` | Films the trailer in the real game and cuts it into `docs/media` (see `scripts/trailer/shots.ts`) |
+| `bun run deploy` | Builds, and puts the game live on Cloudflare: the address in the README. Players in a game are cut off for a moment at most |
+| `bun run cloud` | The Cloudflare version on this machine, on port 8787 |
+| `bun run cloudtest [address]` | Checks seats, saving and files of the Cloudflare version, here (after `bunx cf build --mode cloudflare`) or live |
 | `bun run golive` | Builds, and swaps the copy that a systemd user service called `mysteryrooms` serves |
 | `bun run check` | Tests, type check, production build and a screenshot. Run it before every commit |
 
@@ -54,6 +57,9 @@ after every model change open its preview. Look for a black screen, washed-out l
 
 - The game must run on integrated graphics: light is baked, live lights come from a small fixed pool. Never add or remove a light
   at run time. Budgets are at the end of `docs/design.md`.
+- The server exists twice, around the same `server/house.ts`: `server/app.ts` runs all rooms in one Bun process, and `cloud/worker.ts` makes
+  every room a Durable Object. Shared code uses nothing from Node, Bun or Cloudflare. A room there is only in memory while people play:
+  whatever must survive belongs in `Room.save()`, and nothing may tick in a lobby or after the end, because that costs the free plan's time.
 - Every puzzle needs a clue that explains it. Answers live only in `server/story`; nothing in `src/` may give one away.
 
 ## Models and assets

@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { MAX_PLAYERS, PLAYER } from '../src/shared/constants.ts';
 import type { Box, Layout, NpcSpot, Vec3 } from '../src/shared/layout.ts';
 import { LAYOUTS } from '../src/shared/layouts/index.ts';
@@ -210,8 +209,7 @@ export class Room {
    * Fills a fresh room from a save. Everybody starts out disconnected and comes back with their token. The time the
    * server was away is nobody's fault, so the clock and everything that waits for a moment move on by it.
    */
-  restore(saved: SavedRoom): void {
-    const lost = Math.max(0, this.now() - (saved.savedAt ?? this.now()));
+  restore(saved: SavedRoom, lost = Math.max(0, this.now() - (saved.savedAt ?? this.now()))): void {
     // 0 stands for "never".
     const later = (at: number): number => (at ? at + lost : at);
     this.phase = saved.phase;
@@ -268,8 +266,8 @@ export class Room {
     }
     const color = [0, 1, 2, 3, 4, 5].find((c) => ![...this.players.values()].some((p) => p.color === c)) ?? 0;
     const player: Player = {
-      id: randomUUID().slice(0, 8),
-      token: randomUUID(),
+      id: crypto.randomUUID().slice(0, 8),
+      token: crypto.randomUUID(),
       name: cleanName(name),
       color,
       online: true,
@@ -300,6 +298,13 @@ export class Room {
     this.broadcastPlayers();
     this.moved = true;
     return { id: player.id, token: player.token };
+  }
+
+  /** For somebody whose line stayed open while the room was put away. Says whether there is such a player. */
+  keep(id: string): boolean {
+    const player = this.players.get(id);
+    if (player) player.online = true;
+    return !!player;
   }
 
   welcome(id: string): ServerMessage {

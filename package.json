@@ -15,8 +15,11 @@
     "dev:web": "vite",
     "dev:server": "bun --watch server/index.ts",
     "start": "PORT=5173 bun server/index.ts",
-    "typecheck": "tsc",
-    "build": "tsc && vite build",
+    "typecheck": "tsc && tsc -p cloud",
+    "build": "bun run typecheck && vite build",
+    "cloud": "cf build --mode cloudflare && vite preview --mode cloudflare --port 8787",
+    "cloudtest": "node scripts/cloudtest.ts",
+    "deploy": "bun run typecheck && cf deploy --mode cloudflare",
     "test": "bun test",
     "playtest": "node scripts/playtest.ts",
     "touchtest": "node scripts/touchtest.ts",
@@ -36,9 +39,12 @@
     "three": "^0.188.0"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.2.3",
+    "@cloudflare/workers-types": "^5.20261223.1",
     "@types/bun": "^1.5.0",
     "@types/node": "^26.6.12",
     "@types/three": "^0.188.0",
+    "cf": "^1.4.0",
     "playwright-core": "^1.66.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.5"

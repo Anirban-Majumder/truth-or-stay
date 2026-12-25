@@ -6,6 +6,8 @@
 
 A co-op 3D mystery for one to six friends, in the browser. Nothing to install, no account.
 
+### [▶ Play it now](https://truth-or-stay.anirbanmajumder2021.workers.dev)
+
 [![Check](https://github.com/Anirban-Majumder/truth-or-stay/actions/workflows/check.yml/badge.svg)](https://github.com/Anirban-Majumder/truth-or-stay/actions/workflows/check.yml)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-e8a317)](LICENSE)
 
@@ -33,7 +35,9 @@ Search it together, tie the clues to each other with red string, and give a stat
 
 ## Play
 
-You need [Bun](https://bun.sh) 1.4 or newer.
+**[truth-or-stay.anirbanmajumder2021.workers.dev](https://truth-or-stay.anirbanmajumder2021.workers.dev)**: open a room, send your friends the link, and start when everybody is in.
+
+To run it yourself you need [Bun](https://bun.sh) 1.4 or newer.
 
 ```sh
 git clone https://github.com/Anirban-Majumder/truth-or-stay.git
@@ -43,7 +47,7 @@ bun run build
 bun run start      # http://127.0.0.1:5173
 ```
 
-To play with friends over the internet, see [docs/hosting.md](docs/hosting.md).
+To put your own copy on the internet, on Cloudflare's free plan or on a server of yours, see [docs/hosting.md](docs/hosting.md).
 
 | | Keyboard and mouse | Controller |
 | --- | --- | --- |
@@ -59,11 +63,13 @@ On a phone, turn it on its side: the left thumb walks, the right one looks. Keys
 ## How it is made
 
 TypeScript throughout: [three.js](https://threejs.org) (WebGPU, or WebGL 2 where there is none), [Rapier](https://rapier.rs) for movement, plain DOM for
-the interface, and one [Bun](https://bun.sh) process that serves the game and referees it.
+the interface, and a server that referees the game. It runs on Cloudflare, where every room is a [Durable Object](https://developers.cloudflare.com/durable-objects/),
+or as one [Bun](https://bun.sh) process anywhere else.
 
 | Folder | What is in it |
 | --- | --- |
 | `server/` | Rooms, rules and the stories. Answers and clue texts never reach a browser before they are earned |
+| `cloud/` | The same server for Cloudflare |
 | `src/` | The game in the browser. `src/shared/` holds the maps, the messages and the checks both sides use |
 | `models/` | Every prop, as a Blender script |
 | `scripts/` | Baking light, mixing sound, filming the trailer, and robots that play the game to test it |

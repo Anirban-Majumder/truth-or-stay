@@ -1,3 +1,4 @@
+import { tidyCode } from '../src/shared/line.ts';
 import type { Board, Claim, ClientMessage, LockAnswer } from '../src/shared/protocol.ts';
 
 type Fields = Record<string, unknown>;
@@ -14,9 +15,6 @@ export function clean(text: string, max: number): string {
   const line = text.replace(/[\p{Cc}\u2028\u2029]+/gu, ' ').replace(/[\u061c\u200b\u200e\u200f\u202a-\u202e\u2060-\u206f\ufeff]/g, '');
   return [...line.replace(/\s+/g, ' ').trim()].slice(0, max).join('').trim();
 }
-
-/** Room codes as people type them: any case, with spaces or dashes. */
-const code = (v: string): string => v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
 
 function board(v: unknown): Board | null {
   if (!obj(v) || !Array.isArray(v.notes) || !obj(v.spots) || !Array.isArray(v.links)) return null;
@@ -58,9 +56,9 @@ export function parse(raw: string): ClientMessage | null {
         ? { t: 'create', story: m.story, name: clean(m.name, 18) }
         : null;
     case 'join':
-      return str(m.code) && str(m.name, 200) ? { t: 'join', code: code(m.code), name: clean(m.name, 18) } : null;
+      return str(m.code) && str(m.name, 200) ? { t: 'join', code: tidyCode(m.code), name: clean(m.name, 18) } : null;
     case 'resume':
-      return str(m.code) && str(m.token) ? { t: 'resume', code: code(m.code), token: m.token, takeover: m.takeover === true } : null;
+      return str(m.code) && str(m.token) ? { t: 'resume', code: tidyCode(m.code), token: m.token, takeover: m.takeover === true } : null;
     case 'start':
     case 'ready':
     case 'leave':

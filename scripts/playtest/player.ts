@@ -1,3 +1,4 @@
+import { PONG } from '../../src/shared/line.ts';
 import type { Browser, BrowserContext, Page } from 'playwright-core';
 import { STORIES } from '../../server/story/index.ts';
 import type { App } from '../../src/app.ts';
@@ -85,8 +86,9 @@ export class Player {
     page.on('pageerror', (e) => setup.error(`${name}: ${e.stack ?? e.message}`));
     page.on('console', (m) => m.type() === 'error' && setup.error(`${name}: ${m.text()} ${m.location().url}`));
     page.on('websocket', (socket) => {
-      if (!socket.url().endsWith('/ws')) return;
+      if (new URL(socket.url()).pathname !== '/ws') return;
       socket.on('framereceived', ({ payload }) => {
+        if (payload === PONG) return;
         const message = JSON.parse(String(payload)) as ServerMessage;
         // At this speed a hiccup of the machine looks like a long one of the network. A wall that is not there ends in "stuck".
         if (message.t === 'correct') setup.note(`${name} was pulled back by the server`);
