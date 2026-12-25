@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { CARDS, SHOTS } from './shots.ts';
+import { CUES } from './title.ts';
 
 const FPS = 30;
 const [W, H] = [1280, 720];
@@ -38,7 +39,7 @@ const CUTS: Record<string, Cut> = {
   // Gone while his face still fills the picture.
   harrow: { shot: 'harrow', seconds: 1.2 },
   black: { seconds: 1.2 },
-  title: { shot: 'title', seconds: 5.4, panel: { from: [0, 0, 1280], to: [16, 9, 1248] }, fadeIn: 0.7, fadeOut: 0.8 },
+  title: { shot: 'title', seconds: CUES.end },
 };
 
 const lengthOf = (cut: Cut) => Math.round((cut.seconds ?? SHOTS.find((s) => s.name === cut.shot)!.seconds) * FPS) / FPS;
@@ -135,7 +136,24 @@ function sound(out: string): void {
     ...[1.6, 2.6, 3.5, 4.25, 4.9, 5.45, 5.95, 6.35].map((t) => ({ file: 'common/heartbeat-1', at: at.round! + t, gain: 1.4 })),
     { file: 'ward/haunt-1', at: at.harrow! - 0.2, gain: 1.4, until: at.black! + 0.1, fadeOut: 0.1 },
     { file: 'ward/boom-1', at: at.black!, gain: 1.4 },
-    { file: 'ward/win-1', at: at.title! - 0.2, gain: 1, until: at.end!, fadeOut: 1.4 },
+    // The name: bulbs, string, four blows of a typewriter, and then the lights fail.
+    ...CUES.letters.map((t, i) => ({ file: `common/switch-${(i % 3) + 1}`, at: at.title! + t, gain: 1.5 })),
+    { file: 'circus/act2-1', at: at.title! + CUES.letters[0], gain: 1, until: at.title! + 3.3, fadeOut: 0.9 },
+    { file: 'circus/whoosh-1', at: at.title! + CUES.string - 0.1, gain: 0.8 },
+    { file: 'common/insight-1', at: at.title! + CUES.string + 0.14, gain: 1.4 },
+    ...CUES.keys.flatMap((t, i) => [
+      { file: `common/thump-${(i % 3) + 1}`, at: at.title! + t, gain: 1.6 },
+      { file: 'common/lever-3', at: at.title! + t, gain: 1.1 },
+    ]),
+    { file: 'ward/agnes-1', at: at.title! + CUES.line - 0.1, gain: 0.9, until: at.title! + CUES.snap, fadeIn: 0.3, fadeOut: 0.03 },
+    { file: 'common/clang-2', at: at.title! + CUES.snap, gain: 1.1 },
+    { file: 'ward/crackle-2', at: at.title! + CUES.snap, gain: 1.6 },
+    { file: 'common/power-1', at: at.title! + CUES.snap, gain: 1, until: at.title! + CUES.slam },
+    { file: 'ward/whisper-2', at: at.title! + CUES.eyes, gain: 1.2, until: at.title! + CUES.slam },
+    { file: 'ward/haunt-2', at: at.title! + CUES.eyes - 0.1, gain: 1.2, until: at.title! + CUES.slam, fadeIn: 0.4 },
+    ...[0.05, 0.55, 1].map((t) => ({ file: 'common/heartbeat-1', at: at.title! + CUES.eyes + t, gain: 1.6 })),
+    { file: 'ward/boom-1', at: at.title! + CUES.slam, gain: 1.6, until: at.end!, fadeOut: 0.3 },
+    { file: 'common/clang-1', at: at.title! + CUES.slam, gain: 1.4 },
   ];
   const inputs = cues.flatMap((c) => ['-i', `public/sounds/${c.file}.mp3`]);
   const graph = cues.map((c, i) => {
@@ -146,18 +164,23 @@ function sound(out: string): void {
   run([...inputs, '-filter_complex', graph.join(';'), '-map', '[mix]', out]);
 }
 
+/** A short silent loop for the README, because GitHub does not play videos that are files of the repository: a little of every shot worth seeing. */
+export function loop(dir: string): void {
+  // The parts differ in small print about their colours. Without the first option the filters start over at each, and lose pictures.
+  const at = times();
+  const bits = ([['ring', 1.2, 1.6], ['friends', 1, 1.5], ['board', 1.1, 1.6], ['corridor', 1, 1.2], ['agnes', 1.2, 1.5], ['round', 2.4, 2], ['harrow', 0.1, 1.05], ['title', 0.2, 4.8]] as const).map(([name, from, seconds]) => `between(t,${at[name]! + from},${at[name]! + from + seconds})`);
+  run(['-reinit_filter', '0', '-i', `${dir}/film.mkv`, '-vf', `select='${bits.join('+')}',setpts=N/${FPS}/TB,fps=12,scale=720:-1:flags=lanczos`, '-an', '-c:v', 'libwebp_anim', '-quality', '58', '-compression_level', '6', '-loop', '0', `${OUT}/trailer.webp`]);
+}
+
 export async function assemble(dir: string): Promise<void> {
-  const missing = [...SHOTS.map((s) => `${s.name}.mp4`), ...CARDS.map((c) => `${c.name}.png`)].filter((f) => !readdirSync(dir).includes(f));
+  const missing = ['title.mp4', ...SHOTS.map((s) => `${s.name}.mp4`), ...CARDS.map((c) => `${c.name}.png`)].filter((f) => !readdirSync(dir).includes(f));
   if (missing.length) return console.log(`Not cut yet, still to film: ${missing.join(', ')}`);
   mkdirSync(OUT, { recursive: true });
   picture(dir, `${dir}/film.mkv`);
   sound(`${dir}/film.wav`);
   // Below 10 MB, the most that GitHub takes for a video dropped into its editor.
-  run(['-i', `${dir}/film.mkv`, '-i', `${dir}/film.wav`, '-c:v', 'libx264', '-threads', '2', '-vf', 'hqdn3d=1.5:1.5:4:4', '-preset', 'medium', '-crf', '26', '-maxrate', '1700k', '-bufsize', '3400k', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-af', 'loudnorm=I=-16:TP=-1.5:LRA=14', '-movflags', '+faststart', `${OUT}/trailer.mp4`]);
-  // A short silent loop for the README, because GitHub does not play videos that are files of the repository: a little of every shot worth seeing.
-  const at = times();
-  const bits = ([['ring', 1.2, 1.6], ['friends', 1, 1.5], ['board', 1.1, 1.6], ['corridor', 1, 1.2], ['agnes', 1.2, 1.5], ['round', 2.4, 2], ['harrow', 0.1, 1.05], ['title', 1, 1.8]] as const).map(([name, from, seconds]) => `between(t,${at[name]! + from},${at[name]! + from + seconds})`);
-  run(['-i', `${dir}/film.mkv`, '-vf', `select='${bits.join('+')}',setpts=N/${FPS}/TB,fps=12,scale=720:-1:flags=lanczos`, '-an', '-c:v', 'libwebp_anim', '-quality', '58', '-compression_level', '6', '-loop', '0', `${OUT}/trailer.webp`]);
+  run(['-i', `${dir}/film.mkv`, '-i', `${dir}/film.wav`, '-c:v', 'libx264', '-threads', '2', '-vf', 'hqdn3d=1.5:1.5:4:4', '-preset', 'medium', '-crf', '26', '-maxrate', '1550k', '-bufsize', '3100k', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-ar', '48000', '-af', 'loudnorm=I=-16:TP=-1.5:LRA=14', '-movflags', '+faststart', `${OUT}/trailer.mp4`]);
+  loop(dir);
   for (const [name, shot, second] of [['the-last-act', 'ring', 1], ['ward-nine', 'agnes', 1.6]] as const) run(['-ss', String(second), '-i', `${dir}/${shot}.mp4`, '-frames:v', '1', '-vf', 'scale=960:-1:flags=lanczos', '-quality', '82', `${OUT}/${name}.webp`]);
   for (const file of readdirSync(OUT)) console.log(`${OUT}/${file}  ${(statSync(`${OUT}/${file}`).size / 1e6).toFixed(2)} MB`);
   console.log(`${times().end!.toFixed(1)} seconds`);

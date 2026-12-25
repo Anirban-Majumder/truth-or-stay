@@ -11,7 +11,7 @@ A co-op 3D mystery for one to six friends, in the browser. Nothing to install, n
 
 <a href="docs/media/trailer.mp4?raw=true"><img src="docs/media/trailer.webp" width="820" alt="The trailer: a circus ring under spotlights, a clown, three players, an evidence board, and then a dark ward with a ghost walking towards the camera"></a>
 
-[Download the trailer with sound](docs/media/trailer.mp4?raw=true) (55 seconds, 9 MB)
+[Download the trailer with sound](docs/media/trailer.mp4?raw=true) (one minute, 10 MB)
 
 </div>
 

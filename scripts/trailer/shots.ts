@@ -69,11 +69,4 @@ export const CARDS: { name: string; html: string }[] = [
   ward('t-corridor', 'One ward did not'),
   ward('t-agnes', 'The night nurse is still on duty'),
   ward('t-round', 'When the bell rings, get down'),
-  {
-    name: 'title',
-    html: `<div style="position:fixed;inset:0;display:grid;place-content:center;text-align:center;gap:26px;background:linear-gradient(100deg,#5a1d17 0,#1c0d0b 46%,#0a1211 54%,#1d3a33 100%)">
-      <div style="font-size:104px;color:#f4ecd9;text-shadow:0 4px 24px #000"><span data-font="Rye" style="font-family:'Rye'">Truth or</span> <span data-font="Special Elite" style="font-family:'Special Elite'">Stay</span></div>
-      <div data-font="Alegreya Sans" style="font:34px 'Alegreya Sans';color:#efe8da">Prove what really happened, or never leave.</div>
-      <div data-font="Alegreya Sans" style="font:24px 'Alegreya Sans';color:#efe8dab8">Two rooms. One to six friends. Free and open source, in your browser.</div></div>`,
-  },
 ];

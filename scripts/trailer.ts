@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { chromium, type Page } from 'playwright-core';
@@ -7,6 +7,7 @@ import type { Film, Take } from '../src/preview.ts';
 import type { Vec3 } from '../src/shared/layout.ts';
 import { assemble } from './trailer/cut.ts';
 import { CARDS, SCREENS, SHOTS, type Shot } from './trailer/shots.ts';
+import { CUES } from './trailer/title.ts';
 
 /**
  * Films the trailer in the real game, one picture at a time, and cuts it together into docs/media.
@@ -59,18 +60,24 @@ async function shoot(page: Page, base: string, shot: Shot): Promise<void> {
     console.log(`${shot.name}: 3 stills, ${((Date.now() - began) / 3000).toFixed(1)} s each`);
     return;
   }
-  const out = `${DIR}/${shot.name}.mp4`;
-  const part = `${DIR}/${shot.name}.part.mp4`;
+  await record(shot.name, frames, (f) => picture(page, take(shot, f / (frames - 1), f / FPS)));
+}
+
+/** Writes pictures into a film as they come. It gets its name when it is whole. */
+async function record(name: string, frames: number, draw: (frame: number) => Promise<Buffer>): Promise<void> {
+  const began = Date.now();
+  const out = `${DIR}/${name}.mp4`;
+  const part = `${DIR}/${name}.part.mp4`;
   const encoder = spawn('ffmpeg', ['-v', 'error', '-y', '-f', 'image2pipe', '-c:v', 'mjpeg', '-r', String(FPS), '-i', '-', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '12', '-pix_fmt', 'yuv420p', part], { stdio: ['pipe', 'inherit', 'inherit'] });
   for (let f = 0; f < frames; f++) {
-    if (!encoder.stdin.write(await picture(page, take(shot, f / (frames - 1), f / FPS)))) await once(encoder.stdin, 'drain');
-    if (f % 30 === 29) console.log(`${shot.name}: ${f + 1} of ${frames}, ${((Date.now() - began) / 1000 / (f + 1)).toFixed(2)} s each`);
+    if (!encoder.stdin.write(await draw(f))) await once(encoder.stdin, 'drain');
+    if (f % 30 === 29) console.log(`${name}: ${f + 1} of ${frames}, ${((Date.now() - began) / 1000 / (f + 1)).toFixed(2)} s each`);
   }
   encoder.stdin.end();
   const [code] = (await once(encoder, 'close')) as [number];
   if (code) throw new Error(`ffmpeg could not write ${part}`);
   renameSync(part, out);
-  console.log(`${shot.name}: ${frames} frames in ${Math.round((Date.now() - began) / 1000)} s`);
+  console.log(`${name}: ${frames} frames in ${Math.round((Date.now() - began) / 1000)} s`);
 }
 
 if (!args.includes('--cut')) {
@@ -114,7 +121,22 @@ if (!args.includes('--cut')) {
       await page.screenshot({ path: `${DIR}/${card.name}.png`, omitBackground: true });
       await page.close();
     }
-    console.log(`${CARDS.length} titles`);
+    if (names.length ? names.includes('title') : !stills && !existsSync(`${DIR}/title.mp4`)) {
+      // The end is drawn over three of the shots.
+      mkdirSync(`${DIR}/back`, { recursive: true });
+      for (const [name, shot, filter] of [['ring', 'ring', 'scale=640:-1'], ['ward', 'corridor', 'scale=640:-1'], ['him', 'harrow', 'trim=start_frame=8:end_frame=35']] as const)
+        execFileSync('ffmpeg', ['-v', 'error', '-y', '-threads', '2', '-i', `${DIR}/${shot}.mp4`, '-vf', filter, '-q:v', '2', `${DIR}/back/${name}-%03d.jpg`]);
+      const page = await context.newPage();
+      await page.goto(`${base}?gallery=credits`, { timeout: WAIT });
+      await page.waitForSelector('html[data-ready]', { state: 'attached', timeout: WAIT });
+      await page.evaluate(async () => {
+        const { title } = (await import('/scripts/trailer/title.ts' as string)) as typeof import('./trailer/title.ts');
+        Object.assign(window, { draw: await title() });
+      });
+      await record('title', Math.round(CUES.end * FPS), async (f) =>
+        Buffer.from((await page.evaluate((t) => (window as unknown as { draw(t: number): string }).draw(t), f / FPS)).split(',')[1]!, 'base64'));
+      await page.close();
+    }
   } finally {
     await browser.close();
     await server.close();
